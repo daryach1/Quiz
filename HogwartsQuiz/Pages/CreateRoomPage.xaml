@@ -1,24 +1,294 @@
 ﻿<Page x:Class="HogwartsQuiz.Pages.CreateRoomPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
       Background="Transparent">
 
-    <Grid>
-        <StackPanel Width="480"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
+    <Page.Resources>
 
-            <TextBlock Text="СОЗДАНИЕ КОМНАТЫ"
-                       Style="{StaticResource TitleStyle}"/>
+        <!-- Стиль выпадающих списков -->
+        <Style x:Key="SettingsComboBox"
+               TargetType="ComboBox">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="Foreground" Value="#F1F5FF"/>
+            <Setter Property="Background" Value="#1055A5"/>
+            <Setter Property="BorderBrush" Value="#3265AC"/>
+            <Setter Property="Padding" Value="12,5"/>
 
-            <TextBlock Text="Настройка параметров викторины"
-                       Style="{StaticResource SubtitleStyle}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
 
-            <Button Content="НАЗАД"
-                    Click="Back_Click"/>
+                            <ToggleButton
+                                Focusable="False"
+                                ClickMode="Press"
+                                IsChecked="{Binding IsDropDownOpen,
+                                    RelativeSource={RelativeSource TemplatedParent},
+                                    Mode=TwoWay}">
 
-        </StackPanel>
-        
-    </Grid>
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+
+                                        <Border Background="#1055A5"
+                                                BorderBrush="#3265AC"
+                                                BorderThickness="1"
+                                                CornerRadius="8">
+
+                                            <Path Data="M 0 0 L 6 6 L 12 0"
+                                                  Stroke="#FFDB58"
+                                                  StrokeThickness="2"
+                                                  HorizontalAlignment="Right"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,15,0"/>
+
+                                        </Border>
+
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+
+                            </ToggleButton>
+
+                            <ContentPresenter
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                IsHitTestVisible="False"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Left"
+                                Margin="15,0,40,0"/>
+
+                            <Popup x:Name="PART_Popup"
+                                   Placement="Bottom"
+                                   AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   Focusable="False"
+                                   PopupAnimation="Fade">
+
+                                <Border Background="#102F70"
+                                        BorderBrush="#3265AC"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        MinWidth="{TemplateBinding ActualWidth}">
+
+                                    <ScrollViewer MaxHeight="250">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+
+                                </Border>
+
+                            </Popup>
+
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+
+                    <Style TargetType="ComboBoxItem">
+
+                        <Setter Property="Foreground"
+                                Value="#F1F5FF"/>
+
+                        <Setter Property="Background"
+                                Value="Transparent"/>
+
+                        <Setter Property="Padding"
+                                Value="15,10"/>
+
+                        <Setter Property="Template">
+                            <Setter.Value>
+
+                                <ControlTemplate TargetType="ComboBoxItem">
+
+                                    <Border x:Name="ItemBorder"
+                                            Background="{TemplateBinding Background}"
+                                            Padding="{TemplateBinding Padding}"
+                                            CornerRadius="5">
+
+                                        <ContentPresenter/>
+
+                                    </Border>
+
+                                    <ControlTemplate.Triggers>
+
+                                        <Trigger Property="IsHighlighted"
+                                                 Value="True">
+                                            <Setter TargetName="ItemBorder"
+                                                    Property="Background"
+                                                    Value="#1055A5"/>
+                                        </Trigger>
+
+                                        <Trigger Property="IsSelected"
+                                                 Value="True">
+                                            <Setter Property="Foreground"
+                                                    Value="#FFDB58"/>
+                                        </Trigger>
+
+                                    </ControlTemplate.Triggers>
+
+                                </ControlTemplate>
+
+                            </Setter.Value>
+                        </Setter>
+
+                    </Style>
+
+                </Setter.Value>
+            </Setter>
+
+        </Style>
+
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+
+        <Grid Margin="20,25">
+
+            <StackPanel Width="460"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+
+                <!-- Заголовок страницы -->
+
+                <TextBlock Text="СОЗДАНИЕ КОМНАТЫ"
+                           Style="{StaticResource TitleStyle}"
+                           FontSize="32"/>
+
+                <TextBlock Text="Настройте параметры викторины"
+                           Style="{StaticResource SubtitleStyle}"
+                           Margin="0,10,0,30"/>
+
+                <!-- Количество вопросов -->
+
+                <TextBlock Text="Количество вопросов"
+                           Foreground="#FFDB58"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,8"/>
+
+                <ComboBox x:Name="QuestionCountComboBox"
+                          Style="{StaticResource SettingsComboBox}"
+                          SelectedIndex="1"
+                          SelectionChanged="Settings_SelectionChanged">
+
+                    <ComboBoxItem Content="5 вопросов" Tag="5"/>
+                    <ComboBoxItem Content="10 вопросов" Tag="10"/>
+                    <ComboBoxItem Content="15 вопросов" Tag="15"/>
+                    <ComboBoxItem Content="20 вопросов" Tag="20"/>
+
+                </ComboBox>
+
+                <TextBlock Text="Количество игровых раундов"
+                           Foreground="#B5C9ED"
+                           FontSize="16"
+                           Margin="0,6,0,22"/>
+
+                <!-- Время на ответ -->
+
+                <TextBlock Text="Время на ответ"
+                           Foreground="#FFDB58"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,8"/>
+
+                <ComboBox x:Name="AnswerTimeComboBox"
+                          Style="{StaticResource SettingsComboBox}"
+                          SelectedIndex="2"
+                          SelectionChanged="Settings_SelectionChanged">
+
+                    <ComboBoxItem Content="10 секунд" Tag="10"/>
+                    <ComboBoxItem Content="15 секунд" Tag="15"/>
+                    <ComboBoxItem Content="20 секунд" Tag="20"/>
+                    <ComboBoxItem Content="30 секунд" Tag="30"/>
+                    <ComboBoxItem Content="60 секунд" Tag="60"/>
+
+                </ComboBox>
+
+                <TextBlock Text="Время, отведённое на каждый вопрос"
+                           Foreground="#B5C9ED"
+                           FontSize="16"
+                           Margin="0,6,0,22"/>
+
+                <!-- Карточка выбранных параметров -->
+
+                <Border Background="#102F70"
+                        BorderBrush="#3265AC"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="18"
+                        Margin="0,0,0,25">
+
+                    <StackPanel>
+
+                        <TextBlock Text="Параметры игры"
+                                   Foreground="#FFDB58"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,15"/>
+
+                        <Grid Margin="0,0,0,10">
+
+                            <TextBlock Text="Количество вопросов:"
+                                       Foreground="#B5C9ED"
+                                       FontSize="16"/>
+
+                            <TextBlock x:Name="QuestionCountText"
+                                       Text="10"
+                                       Foreground="White"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Right"/>
+
+                        </Grid>
+
+                        <Grid>
+
+                            <TextBlock Text="Время на ответ:"
+                                       Foreground="#B5C9ED"
+                                       FontSize="16"/>
+
+                            <TextBlock x:Name="AnswerTimeText"
+                                       Text="20 сек."
+                                       Foreground="White"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Right"/>
+
+                        </Grid>
+
+                    </StackPanel>
+
+                </Border>
+
+                <!-- Кнопки управления -->
+
+                <Button x:Name="CreateRoomButton"
+                        Content="СОЗДАТЬ КОМНАТУ"
+                        Style="{StaticResource GoldButton}"
+                        Height="55"
+                        Click="CreateRoom_Click"/>
+
+                <Button Content="НАЗАД"
+                        Height="50"
+                        Margin="0,10,0,0"
+                        Click="Back_Click"/>
+
+                <!-- Сообщения о состоянии -->
+
+                <TextBlock x:Name="StatusText"
+                           Text="PIN-код будет получен от сервера"
+                           Foreground="#B5C9ED"
+                           FontSize="16"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,20,0,0"/>
+
+            </StackPanel>
+
+        </Grid>
+
+    </ScrollViewer>
+
 </Page>
+
