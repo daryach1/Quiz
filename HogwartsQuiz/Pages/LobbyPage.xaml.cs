@@ -20,7 +20,7 @@ namespace HogwartsQuiz.Pages
         // Состояние соединения с сервером
         private bool _isConnected = false;
 
-        public LobbyPage()
+        public LobbyPage(string pin)
         {
             InitializeComponent();
 

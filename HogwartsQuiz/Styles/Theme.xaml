@@ -105,7 +105,7 @@
            BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background"
                 Value="{StaticResource GoldBrush}"/>
-        <Setter Property="Foreground" Value="#171B32"/>
+        <Setter Property="Foreground" Value="#081C5C"/>
         <Setter Property="BorderBrush" Value="#FFE98F"/>
         <Setter Property="FontWeight" Value="Bold"/>
     </Style>
@@ -124,16 +124,115 @@
     </Style>
     
     <!--Выпадающие списки-->
+
+    <!-- Стиль выпадающего списка -->
+
     <Style TargetType="ComboBox">
-        <Setter Property="FontFamily" Value="Segoe UI"/>
+
+        <Setter Property="Background" Value="#075CA3"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="BorderBrush" Value="#3265AC"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontSize" Value="18"/>
-        <Setter Property="Foreground" Value="#102F70"/>
-        <Setter Property="Background" Value="#E2ECFF"/>
-        <Setter Property="MinHeight" Value="48"/>
         <Setter Property="Padding" Value="12,8"/>
-        <Setter Property="Margin" Value="0,8,0,20"/>
+        <Setter Property="Cursor" Value="Hand"/>
+
+        <Setter Property="Template">
+            <Setter.Value>
+
+                <ControlTemplate TargetType="ComboBox">
+
+                    <Grid>
+
+                        <ToggleButton
+                        Focusable="False"
+                        ClickMode="Press"
+                        IsChecked="{Binding IsDropDownOpen,
+                            Mode=TwoWay,
+                            RelativeSource={RelativeSource TemplatedParent}}">
+
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+
+                                    <Border Background="#075CA3"
+                                        BorderBrush="#3265AC"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+
+                                        <Path Data="M 0 0 L 5 5 L 10 0"
+                                          Stroke="White"
+                                          StrokeThickness="2"
+                                          HorizontalAlignment="Right"
+                                          VerticalAlignment="Center"
+                                          Margin="0,0,15,0"/>
+
+                                    </Border>
+
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+
+                        </ToggleButton>
+
+                        <!-- Выбранное значение -->
+
+                        <ContentPresenter
+                        Content="{TemplateBinding SelectionBoxItem}"
+                        ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                        TextElement.Foreground="{TemplateBinding Foreground}"
+                        Margin="12,0,35,0"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"/>
+
+                        <!-- Выпадающая панель -->
+
+                        <Popup x:Name="PART_Popup"
+                           Placement="Bottom"
+                           IsOpen="{TemplateBinding IsDropDownOpen}"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade"
+                           Focusable="False">
+
+                            <Border Background="#102F70"
+                                BorderBrush="#3265AC"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                MinWidth="{TemplateBinding ActualWidth}"
+                                MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                Margin="0,4,0,0">
+
+                                <ScrollViewer
+                                VerticalScrollBarVisibility="Auto">
+
+                                    <ItemsPresenter/>
+
+                                </ScrollViewer>
+
+                            </Border>
+
+                        </Popup>
+
+                    </Grid>
+
+                    <ControlTemplate.Triggers>
+
+                        <Trigger Property="IsEnabled"
+                             Value="False">
+
+                            <Setter Property="Opacity"
+                                Value="0.5"/>
+
+                        </Trigger>
+
+                    </ControlTemplate.Triggers>
+
+                </ControlTemplate>
+
+            </Setter.Value>
+        </Setter>
+
     </Style>
-    
+
+
     <!--Таблица игроков-->
     <Style TargetType="DataGrid">
         <Setter Property="Background" Value="#102F70"/>
