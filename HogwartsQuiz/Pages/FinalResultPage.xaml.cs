@@ -1,5 +1,5 @@
-﻿
-using System;
+﻿using System;
+using System.Windows.Navigation;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -22,6 +22,9 @@ namespace HogwartsQuiz.Pages
         private bool _isLoading;
 
         private bool _isPageActive;
+
+        // Защита от повторного завершения сессии
+        private bool _isLeaving;
 
         // Конструктор для дизайнера Visual Studio
         public FinalResultPage()
@@ -61,7 +64,7 @@ namespace HogwartsQuiz.Pages
 
         private async Task LoadLeaderboardAsync()
         {
-            if (_isLoading || !_isPageActive)
+            if (_isLoading || !_isPageActive || _isLeaving)
             {
                 return;
             }
@@ -316,7 +319,7 @@ namespace HogwartsQuiz.Pages
                     : Visibility.Collapsed;
 
             RetryButton.IsEnabled =
-                !isLoading;
+                !isLoading && !_isLeaving;
         }
 
         // Повторная загрузка результатов
@@ -328,21 +331,104 @@ namespace HogwartsQuiz.Pages
         }
 
         // Возвращение в главное меню
-        private void MainMenu_Click(
+
+        private async void MainMenu_Click(
             object sender,
             RoutedEventArgs e)
         {
-            // Завершение сетевой сессии
-            // подключим на следующем этапе.
+            if (_isLeaving || !_isPageActive)
+            {
+                return;
+            }
 
-            MessageBox.Show(
-                "Возвращение в главное меню будет " +
-                "доступно после подключения завершения " +
-                "игровой сессии.",
-                "Завершение игры",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            var navigation = NavigationService;
+
+            if (navigation == null)
+            {
+                ShowError(
+                    "Сервис навигации недоступен.");
+
+                return;
+            }
+
+            var result = MessageBox.Show(
+                "Вы действительно хотите завершить " +
+                "текущую игровую сессию и вернуться " +
+                "в главное меню?",
+                "Завершение игровой сессии",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (result != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            _isLeaving = true;
+
+            var button = sender as Button;
+
+            if (button != null)
+            {
+                button.IsEnabled = false;
+            }
+
+            RetryButton.IsEnabled = false;
+
+            try
+            {
+                // Отменяем загрузку результатов
+                _loadingCts?.Cancel();
+
+                StatusText.Text =
+                    "Завершение игровой сессии...";
+
+                // Отключаем соединение и очищаем данные
+                await _session.ResetSessionAsync();
+
+                navigation.LoadCompleted -= ClearNavigationHistory;
+
+                if (!_isPageActive)
+                {
+                    return;
+                }
+
+                // Возвращаемся в главное меню
+                navigation.LoadCompleted += ClearNavigationHistory;
+
+                if (!navigation.Navigate(new MainPage()))
+                {
+                    navigation.LoadCompleted -= ClearNavigationHistory;
+
+                    ShowError(
+                        "Переход в главное меню отменён.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (_isPageActive)
+                {
+                    ShowError(
+                        "Не удалось завершить сессию: " +
+                        ex.Message);
+                }
+            }
+            finally
+            {
+                _isLeaving = false;
+
+                if (_isPageActive)
+                {
+                    if (button != null)
+                    {
+                        button.IsEnabled = true;
+                    }
+
+                    RetryButton.IsEnabled = !_isLoading;
+                }
+            }
         }
+
 
         // Отображение ошибки
         private void ShowError(string message)
@@ -369,6 +455,19 @@ namespace HogwartsQuiz.Pages
 
             RetryButton.Visibility =
                 Visibility.Collapsed;
+        }
+        private void ClearNavigationHistory(object sender, NavigationEventArgs e)
+        {
+            if (sender is NavigationService navigation)
+            {
+                navigation.LoadCompleted -=
+                    ClearNavigationHistory;
+
+                while (navigation.CanGoBack)
+                {
+                    navigation.RemoveBackEntry();
+                }
+            }
         }
 
         // Модель отображения победителя

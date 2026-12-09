@@ -8,7 +8,8 @@
         MinWidth="900"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource MainBackground}"
-        FontFamily="Segoe UI">
+        FontFamily="Segoe UI"
+        Closing="Window_Closing">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="65"/>
