@@ -1,0 +1,21 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Результаты сборки
+bin/
+obj/
+Debug/
+Release/
+x64/
+x86/
+
+# Временные файлы
+*.tmp
+*.log
+
+# Локальные настройки
+.env
