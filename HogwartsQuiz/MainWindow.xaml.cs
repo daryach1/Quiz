@@ -18,21 +18,26 @@ namespace HogwartsQuiz
         {
             InitializeComponent();
 
-            MainFrame.Navigate(new RoundResultPage());
+            MainFrame.Navigate(new MainPage());
         }
 
-        public static void Navigate(Page page)
+        public static bool Navigate(
+             Page page,
+             bool clearHistory = true,
+             Action<string>? onError = null)
         {
-            if(Application.Current.MainWindow is MainWindow window)
+            if (Application.Current.MainWindow
+                is not MainWindow window)
             {
-                window.MainFrame.Navigate(page);
-                while (window.MainFrame.CanGoBack)
-                {
-                    window.MainFrame.RemoveBackEntry();
-                }
+                return false;
             }
-        }
 
+            return NavigationManager.Navigate(
+                window.MainFrame.NavigationService,
+                page,
+                clearHistory,
+                onError);
+        }
         private async void Window_Closing(
             object? sender,
             CancelEventArgs e)

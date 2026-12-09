@@ -12,12 +12,14 @@ namespace HogwartsQuiz.Pages
 
         private void CreateRoom_Click(object sender, RoutedEventArgs e)
         {
-            MainWindow.Navigate(new CreateRoomPage());
+            MainWindow.Navigate(
+                new CreateRoomPage(),
+                clearHistory: false);
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
-            Application.Current.Shutdown();
+            Application.Current.MainWindow?.Close();
         }
     }
 }

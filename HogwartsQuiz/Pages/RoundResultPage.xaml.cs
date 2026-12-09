@@ -1,10 +1,11 @@
-﻿using System;
+﻿using HogwartsQuiz.Models;
+using HogwartsQuiz.Services;
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using HogwartsQuiz.Models;
-using HogwartsQuiz.Services;
+using System.Windows.Threading;
 
 namespace HogwartsQuiz.Pages
 {
@@ -24,6 +25,9 @@ namespace HogwartsQuiz.Pages
 
         // Защита от повторной навигации
         private bool _isNavigating;
+
+        // Ожидается ли завершение предыдущего перехода
+        private bool _isNavigationPending;
 
         // Будет включено после согласования API
         private const bool RoundControlApiReady = false;
@@ -47,6 +51,7 @@ namespace HogwartsQuiz.Pages
 
             _isPageActive = true;
             _isNavigating = false;
+            _isNavigationPending = false;
 
             SubscribeToEvents();
 
@@ -283,27 +288,74 @@ namespace HogwartsQuiz.Pages
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.InvokeAsync(
+                _ = Dispatcher.InvokeAsync(
                     () => OnRoundResultReceived(result));
 
                 return;
             }
 
-            if (!_isPageActive || _isNavigating)
+            if (!_isPageActive ||
+                _isNavigating ||
+                _isNavigationPending)
             {
                 return;
             }
 
-            var question =
-                _session.CurrentQuestion ??
-                _currentQuestion;
+            if (!_session.HasRoom ||
+                _session.State != GameSessionState.RoundFinished)
+            {
+                return;
+            }
 
-            if (question != null)
+            var question = _session.CurrentQuestion;
+            var currentResult = _session.CurrentRoundResult;
+
+            if (question != null && currentResult != null)
             {
                 SetRoundResult(
                     question,
-                    result);
+                    currentResult);
             }
+        }
+
+        // Ожидание завершения предыдущей навигации
+        private void DeferNavigation()
+        {
+            if (_isNavigationPending || !_isPageActive)
+            {
+                return;
+            }
+
+            _isNavigationPending = true;
+
+            UpdateButtons();
+
+            NavigationManager.RunWhenIdle(() =>
+            {
+                _isNavigationPending = false;
+
+                if (!_isPageActive || _isNavigating)
+                {
+                    return;
+                }
+
+                if (_session.State ==
+                    GameSessionState.GameFinished)
+                {
+                    NavigateToFinalResults();
+                }
+                else if (_session.State ==
+                             GameSessionState.RoundActive &&
+                         _session.CurrentQuestion != null)
+                {
+                    OnQuestionReceived(
+                        _session.CurrentQuestion);
+                }
+                else
+                {
+                    UpdateButtons();
+                }
+            });
         }
 
         // Получение следующего вопроса
@@ -312,7 +364,7 @@ namespace HogwartsQuiz.Pages
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.InvokeAsync(
+                _ = Dispatcher.InvokeAsync(
                     () => OnQuestionReceived(question));
 
                 return;
@@ -323,10 +375,29 @@ namespace HogwartsQuiz.Pages
                 return;
             }
 
-            if (NavigationService == null)
+            if (!_session.HasRoom)
             {
-                ShowError(
-                    "Сервис навигации недоступен.");
+                return;
+            }
+
+            // Завершение игры имеет приоритет
+            if (_session.State == GameSessionState.GameFinished)
+            {
+                NavigateToFinalResults();
+
+                return;
+            }
+
+            if (_session.State != GameSessionState.RoundActive ||
+                _session.CurrentQuestion == null)
+            {
+                return;
+            }
+
+            // Ожидаем завершения предыдущего перехода
+            if (NavigationManager.IsNavigating)
+            {
+                DeferNavigation();
 
                 return;
             }
@@ -339,14 +410,18 @@ namespace HogwartsQuiz.Pages
 
                 var gamePage = new GamePage();
 
-                gamePage.SetQuestion(question);
+                gamePage.SetQuestion(
+                    _session.CurrentQuestion);
 
-                if (!NavigationService.Navigate(gamePage))
+                if (!MainWindow.Navigate(
+                        gamePage,
+                        clearHistory: true,
+                        onError: OnNavigationError))
                 {
                     _isNavigating = false;
 
                     ShowError(
-                        "Переход к вопросу отменён.");
+                        "Не удалось перейти к следующему вопросу.");
 
                     UpdateButtons();
                 }
@@ -367,14 +442,16 @@ namespace HogwartsQuiz.Pages
         }
 
         // Нажатие кнопки следующего вопроса
-
         private void NextQuestion_Click(
             object sender,
             RoutedEventArgs e)
         {
-            if (_currentQuestion == null ||
+            if (!_isPageActive ||
+                _currentQuestion == null ||
                 _currentResult == null ||
                 _isNavigating ||
+                _isNavigationPending ||
+                NavigationManager.IsNavigating ||
                 !_session.HasRoom ||
                 _session.State != GameSessionState.RoundFinished)
             {
@@ -386,8 +463,6 @@ namespace HogwartsQuiz.Pages
                 _currentQuestion.QuestionNumber ==
                     _currentQuestion.TotalQuestions;
 
-            // Если это последний вопрос,
-            // открываем итоговые результаты
             if (isLastQuestion)
             {
                 NavigateToFinalResults();
@@ -395,34 +470,32 @@ namespace HogwartsQuiz.Pages
                 return;
             }
 
-            // Для остальных вопросов ожидаем
-            // согласования команды управления
+            // Ожидаем согласования серверного API
             StatusText.Text =
                 "Команда следующего вопроса " +
                 "ещё не подключена.";
         }
 
-
         // Изменение состояния игровой сессии
-
         private void OnSessionStateChanged(
             GameSessionState state)
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.InvokeAsync(
+                _ = Dispatcher.InvokeAsync(
                     () => OnSessionStateChanged(state));
 
                 return;
             }
 
-            if (!_isPageActive)
+            if (!_isPageActive || _isNavigating)
             {
                 return;
             }
 
-            // Если викторина завершена,
-            // открываем страницу итоговых результатов
+            // Используем актуальное состояние сессии
+            state = _session.State;
+
             if (state == GameSessionState.GameFinished)
             {
                 NavigateToFinalResults();
@@ -432,7 +505,6 @@ namespace HogwartsQuiz.Pages
 
             UpdateButtons();
         }
-
 
         // Изменение состояния подключения
         private void OnConnectionStateChanged(
@@ -451,7 +523,8 @@ namespace HogwartsQuiz.Pages
                 return;
             }
 
-            UpdateConnectionStatus(state);
+            UpdateConnectionStatus(
+                _session.ConnectionStatus);
 
             UpdateButtons();
         }
@@ -543,16 +616,19 @@ namespace HogwartsQuiz.Pages
                     : "СЛЕДУЮЩИЙ ВОПРОС";
 
             NextQuestionButton.IsEnabled =
-                hasResults &&
-                !_isNavigating &&
-                _session.HasRoom &&
-                _session.State == GameSessionState.RoundFinished &&
-                (
-                    isLastQuestion ||
-                    (
-                        RoundControlApiReady && _session.CanSendCommands
-                    )
-                );
+             _isPageActive &&
+             hasResults &&
+             !_isNavigating &&
+             !_isNavigationPending &&
+             _session.HasRoom &&
+             _session.State == GameSessionState.RoundFinished &&
+             (
+                 isLastQuestion ||
+                 (
+                     RoundControlApiReady &&
+                     _session.CanSendCommands
+                 )
+             );
 
             if (!hasResults)
             {
@@ -649,27 +725,65 @@ namespace HogwartsQuiz.Pages
             public int Score { get; set; }
         }
 
-
+        // Переход к итоговым результатам
         private void NavigateToFinalResults()
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    NavigateToFinalResults);
+
+                return;
+            }
+
             if (!_isPageActive ||
                 _isNavigating ||
-                NavigationService == null)
+                !_session.HasRoom)
             {
                 return;
             }
 
-            _isNavigating = true;
+            bool isGameFinished =
+                _session.State == GameSessionState.GameFinished;
 
-            UpdateButtons();
+            bool isLastRoundFinished =
+                _session.State == GameSessionState.RoundFinished &&
+                _session.CurrentRoundResult != null &&
+                _session.CurrentQuestion != null &&
+                _session.CurrentQuestion.TotalQuestions > 0 &&
+                _session.CurrentQuestion.QuestionNumber ==
+                    _session.CurrentQuestion.TotalQuestions;
+
+            // Проверяем возможность открытия результатов
+            if (!isGameFinished && !isLastRoundFinished)
+            {
+                return;
+            }
+
+            if (NavigationManager.IsNavigating)
+            {
+                DeferNavigation();
+
+                return;
+            }
 
             try
             {
+                _isNavigating = true;
+
+                UpdateButtons();
+
                 var finalPage = new FinalResultPage();
 
-                if (!NavigationService.Navigate(finalPage))
+                if (!MainWindow.Navigate(
+                        finalPage,
+                        clearHistory: true,
+                        onError: OnNavigationError))
                 {
                     _isNavigating = false;
+
+                    ShowError(
+                        "Не удалось открыть итоговые результаты.");
 
                     UpdateButtons();
                 }
@@ -689,5 +803,17 @@ namespace HogwartsQuiz.Pages
             }
         }
 
+        // Обработка ошибки навигации
+        private void OnNavigationError(string message)
+        {
+            _isNavigating = false;
+
+            if (_isPageActive)
+            {
+                ShowError(message);
+
+                UpdateButtons();
+            }
+        }
     }
 }

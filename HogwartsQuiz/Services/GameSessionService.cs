@@ -1,4 +1,5 @@
-﻿
+﻿using System.Net.Http;
+using System.Runtime.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -83,6 +84,20 @@ namespace HogwartsQuiz.Services
         // Проверка наличия комнаты
         public bool HasRoom =>
             !string.IsNullOrWhiteSpace(RoomPin);
+
+        // Неизвестен ли результат создания комнаты
+        public bool CreationOutcomeUnknown
+        {
+            get;
+            private set;
+        }
+
+        // Был ли успешно получен рейтинг
+        public bool HasFinalLeaderboard
+        {
+            get;
+            private set;
+        }
 
         // Возможность отправлять игровые команды
         public bool CanSendCommands =>
@@ -185,6 +200,7 @@ namespace HogwartsQuiz.Services
             SessionStateChanged?.Invoke(state);
         }
 
+
         // Создание игровой комнаты
         public async Task<string> CreateRoomAsync(
             int questionCount,
@@ -202,6 +218,24 @@ namespace HogwartsQuiz.Services
                         "Игровая комната уже создана.");
                 }
 
+                // Запрещаем повторный POST,
+                // если результат предыдущего неизвестен
+                if (CreationOutcomeUnknown)
+                {
+                    throw new InvalidOperationException(
+                        "Комната могла быть создана на сервере. " +
+                        "Необходимо уточнить её состояние.");
+                }
+
+                if (questionCount <= 0 ||
+                    timeLimitSeconds <= 0)
+                {
+                    throw new ArgumentException(
+                        "Некорректные настройки игровой комнаты.");
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
                 SetState(GameSessionState.CreatingRoom);
 
                 var request = new CreateRoomRequest
@@ -214,24 +248,73 @@ namespace HogwartsQuiz.Services
 
                 try
                 {
-                    // Отправляем запрос серверу
-                    response = await _apiService
-                        .CreateRoomAsync(
-                            request,
-                            cancellationToken);
+                    response = await _apiService.CreateRoomAsync(
+                        request,
+                        cancellationToken);
+
+                    // Проверяем полученный PIN
+                    if (string.IsNullOrWhiteSpace(response.Pin))
+                    {
+                        throw new SerializationException(
+                            "Сервер не вернул PIN-код комнаты.");
+                    }
+                }
+                catch (ApiException ex)
+                {
+                    CreationOutcomeUnknown =
+                        (int)ex.StatusCode >= 500 ||
+                        (int)ex.StatusCode == 408;
+
+                    SetState(GameSessionState.None);
+
+                    throw;
+                }
+                catch (HttpRequestException)
+                {
+                    CreationOutcomeUnknown = true;
+
+                    SetState(GameSessionState.None);
+
+                    throw;
+                }
+                catch (OperationCanceledException)
+                {
+                    CreationOutcomeUnknown = true;
+
+                    SetState(GameSessionState.None);
+
+                    throw;
+                }
+                catch (SerializationException)
+                {
+                    CreationOutcomeUnknown = true;
+
+                    SetState(GameSessionState.None);
+
+                    throw;
+                }
+                catch (InvalidOperationException)
+                {
+                    SetState(GameSessionState.None);
+
+                    throw;
                 }
                 catch
                 {
+                    CreationOutcomeUnknown = true;
+
                     SetState(GameSessionState.None);
+
                     throw;
                 }
 
-                // Сохраняем полученные данные
+                // Сохраняем подтверждённые данные комнаты
                 RoomPin = response.Pin;
                 RoomSettings = request;
 
-                SetState(
-                    GameSessionState.WaitingForPlayers);
+                CreationOutcomeUnknown = false;
+
+                SetState(GameSessionState.WaitingForPlayers);
 
                 RoomCreated?.Invoke(RoomPin);
 
@@ -327,12 +410,13 @@ namespace HogwartsQuiz.Services
             }
         }
 
+
         // Получение нового вопроса от сервера
         private void OnNewQuestionReceived(
             Question question)
         {
             DateTimeOffset receivedAt =
-        DateTimeOffset.UtcNow;
+                DateTimeOffset.UtcNow;
 
             RunForCurrentSession(() =>
             {
@@ -342,14 +426,38 @@ namespace HogwartsQuiz.Services
                     return;
                 }
 
-                // Не перезапускаем таймер при повторном
-                // получении того же вопроса
-                if (CurrentQuestion?.Id ==
-                        question.Id &&
-                    CurrentQuestion?.QuestionNumber ==
-                        question.QuestionNumber)
+                // Проверяем основные данные вопроса
+                if (question.QuestionNumber <= 0 ||
+                    question.TotalQuestions <= 0 ||
+                    question.QuestionNumber >
+                        question.TotalQuestions ||
+                    question.TimeLimitSeconds <= 0 ||
+                    question.Options == null ||
+                    question.Options.Count != 4)
                 {
+                    ErrorOccurred?.Invoke(
+                        "Сервер передал некорректные данные вопроса.");
+
                     return;
+                }
+
+                if (CurrentQuestion != null)
+                {
+                    // Игнорируем устаревшие вопросы
+                    if (question.QuestionNumber <
+                        CurrentQuestion.QuestionNumber)
+                    {
+                        return;
+                    }
+
+                    // Не перезапускаем таймер
+                    // при повторном получении вопроса
+                    if (CurrentQuestion.Id == question.Id &&
+                        CurrentQuestion.QuestionNumber ==
+                            question.QuestionNumber)
+                    {
+                        return;
+                    }
                 }
 
                 CurrentQuestion = question;
@@ -358,11 +466,19 @@ namespace HogwartsQuiz.Services
 
                 CurrentRoundResult = null;
 
+                // Предыдущий рейтинг больше не актуален
+                FinalLeaderboard =
+                    Array.Empty<LeaderboardEntry>();
+
+                HasFinalLeaderboard = false;
+
                 SetState(GameSessionState.RoundActive);
 
                 QuestionReceived?.Invoke(question);
             });
         }
+
+        // Получение результатов раунда
 
         // Получение результатов раунда
         private void OnRoundResultReceived(
@@ -376,7 +492,27 @@ namespace HogwartsQuiz.Services
                     return;
                 }
 
+                if (CurrentQuestion == null)
+                {
+                    ErrorOccurred?.Invoke(
+                        "Получены результаты без текущего вопроса.");
+
+                    return;
+                }
+
+                if (State != GameSessionState.RoundActive &&
+                    State != GameSessionState.RoundFinished)
+                {
+                    return;
+                }
+
                 CurrentRoundResult = result;
+
+                // Ранее загруженный рейтинг мог устареть
+                FinalLeaderboard =
+                    Array.Empty<LeaderboardEntry>();
+
+                HasFinalLeaderboard = false;
 
                 SetState(GameSessionState.RoundFinished);
 
@@ -400,17 +536,28 @@ namespace HogwartsQuiz.Services
                         "Игровая комната отсутствует.");
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Используем сохранённый рейтинг,
+                // если завершение игры подтверждено
+                if (HasFinalLeaderboard &&
+                    State == GameSessionState.GameFinished)
+                {
+                    return FinalLeaderboard;
+                }
+
                 List<LeaderboardEntry> leaderboard =
                     await _apiService.GetLeaderboardAsync(
                         RoomPin,
                         cancellationToken);
 
+                // Не сохраняем результат отменённого запроса
+                cancellationToken.ThrowIfCancellationRequested();
+
                 FinalLeaderboard =
                     leaderboard.AsReadOnly();
 
-                SetState(GameSessionState.GameFinished);
-
-                GameFinished?.Invoke(FinalLeaderboard);
+                HasFinalLeaderboard = true;
 
                 return FinalLeaderboard;
             }
@@ -462,18 +609,24 @@ namespace HogwartsQuiz.Services
             {
                 await _webSocketService.DisconnectAsync();
 
-                // Старые отложенные события игнорируются
+                // Игнорируем старые отложенные события
                 Interlocked.Increment(
                     ref _sessionVersion);
 
                 RoomPin = string.Empty;
+
                 RoomSettings = null;
+
                 CurrentQuestion = null;
+
                 QuestionReceivedAt = null;
+
                 CurrentRoundResult = null;
 
                 FinalLeaderboard =
                     Array.Empty<LeaderboardEntry>();
+
+                HasFinalLeaderboard = false;
 
                 _requiresSynchronization = false;
 

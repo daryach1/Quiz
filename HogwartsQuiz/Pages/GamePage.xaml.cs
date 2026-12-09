@@ -29,6 +29,8 @@ namespace HogwartsQuiz.Pages
 
         // Защита от повторной навигации
         private bool _isNavigating;
+        // Ожидается ли завершение предыдущего перехода
+        private bool _isNavigationPending;
 
         // Цвета вариантов ответа
         private static readonly string[] AnswerColors =
@@ -77,6 +79,7 @@ namespace HogwartsQuiz.Pages
 
             _isPageActive = true;
             _isNavigating = false;
+            _isNavigationPending = false;
 
             SubscribeToEvents();
 
@@ -171,12 +174,30 @@ namespace HogwartsQuiz.Pages
         private void OnQuestionReceived(
             Question question)
         {
-            if (!_isPageActive || _isNavigating)
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnQuestionReceived(question));
+
+                return;
+            }
+
+            if (!_isPageActive ||
+                _isNavigating ||
+                _isNavigationPending)
             {
                 return;
             }
 
-            SetQuestion(question);
+            if (!_session.HasRoom ||
+                _session.State != GameSessionState.RoundActive ||
+                _session.CurrentQuestion == null)
+            {
+                return;
+            }
+
+            SetQuestion(
+                _session.CurrentQuestion);
         }
 
         // Отображение вопроса
@@ -191,6 +212,9 @@ namespace HogwartsQuiz.Pages
             }
 
             _timer.Stop();
+
+            // Сбрасываем время предыдущего раунда
+            _roundEndTime = null;
 
             _currentQuestion = question;
 
@@ -280,8 +304,10 @@ namespace HogwartsQuiz.Pages
             // Таймер запускается только
             // на активной странице
             if (_isPageActive &&
-                _roundEndTime.Value >
-                    DateTimeOffset.UtcNow &&
+                !_isNavigating &&
+                !_isNavigationPending &&
+                _session.State == GameSessionState.RoundActive &&
+                _roundEndTime.Value > DateTimeOffset.UtcNow &&
                 _session.ConnectionStatus ==
                     ConnectionState.Connected &&
                 !_session.RequiresSynchronization)
@@ -325,10 +351,21 @@ namespace HogwartsQuiz.Pages
         }
 
         // Событие таймера
+        // Событие таймера
         private void Timer_Tick(
             object? sender,
             EventArgs e)
         {
+            if (!_isPageActive ||
+                _isNavigating ||
+                _isNavigationPending ||
+                _session.State != GameSessionState.RoundActive)
+            {
+                _timer.Stop();
+
+                return;
+            }
+
             UpdateTimer();
         }
 
@@ -417,25 +454,43 @@ namespace HogwartsQuiz.Pages
         private void OnRoundResultReceived(
             RoundResult result)
         {
-            if (!_isPageActive ||
-                _isNavigating)
+            // Переходим в поток интерфейса WPF
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnRoundResultReceived(result));
+
+                return;
+            }
+
+            // Проверяем состояние страницы
+            if (!_isPageActive || _isNavigating)
             {
                 return;
             }
 
-            Question? question =
-                _session.CurrentQuestion ??
-                _currentQuestion;
+            // Проверяем актуальность игровой сессии
+            if (!_session.HasRoom ||
+                _session.State != GameSessionState.RoundFinished)
+            {
+                return;
+            }
 
-            if (question == null)
+            Question? question = _session.CurrentQuestion;
+
+            RoundResult? currentResult =
+                _session.CurrentRoundResult;
+
+            if (question == null || currentResult == null)
             {
                 ShowError(
-                    "Не удалось определить " +
-                    "текущий вопрос.");
+                    "Не удалось получить данные " +
+                    "завершённого раунда.");
 
                 return;
             }
 
+            // Останавливаем таймер
             _timer.Stop();
 
             TimerText.Text = "0";
@@ -445,11 +500,28 @@ namespace HogwartsQuiz.Pages
             RoundStatusText.Text =
                 "Результаты раунда получены.";
 
-            if (NavigationService == null)
+            // Если предыдущая навигация ещё выполняется
+            if (NavigationManager.IsNavigating)
             {
-                ShowError(
-                    "Не удалось открыть " +
-                    "страницу результатов.");
+                if (_isNavigationPending)
+                {
+                    return;
+                }
+
+                _isNavigationPending = true;
+
+                NavigationManager.RunWhenIdle(() =>
+                {
+                    _isNavigationPending = false;
+
+                    if (_isPageActive &&
+                        !_isNavigating &&
+                        _session.CurrentRoundResult != null)
+                    {
+                        OnRoundResultReceived(
+                            _session.CurrentRoundResult);
+                    }
+                });
 
                 return;
             }
@@ -458,15 +530,30 @@ namespace HogwartsQuiz.Pages
             {
                 _isNavigating = true;
 
-                var resultPage =
-                    new RoundResultPage();
+                var resultPage = new RoundResultPage();
 
                 resultPage.SetRoundResult(
                     question,
-                    result);
+                    currentResult);
 
-                NavigationService.Navigate(
-                    resultPage);
+                if (!MainWindow.Navigate(
+                        resultPage,
+                        clearHistory: true,
+                        onError: message =>
+                        {
+                            _isNavigating = false;
+
+                            if (_isPageActive)
+                            {
+                                ShowError(message);
+                            }
+                        }))
+                {
+                    _isNavigating = false;
+
+                    ShowError(
+                        "Не удалось открыть страницу результатов.");
+                }
             }
             catch (Exception ex)
             {
@@ -480,6 +567,7 @@ namespace HogwartsQuiz.Pages
                 }
             }
         }
+
 
         // Обновление статистики ответов
         public void SetAnsweredPlayers(
@@ -511,12 +599,33 @@ namespace HogwartsQuiz.Pages
         private void OnConnectionStateChanged(
             ConnectionState state)
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnConnectionStateChanged(state));
+
+                return;
+            }
+
             if (!_isPageActive)
             {
                 return;
             }
 
+            // Используем актуальное состояние подключения
+            state = _session.ConnectionStatus;
+
             UpdateConnectionStatus(state);
+
+            // Не возобновляем таймер после завершения раунда
+            if (_isNavigating ||
+                _isNavigationPending ||
+                _session.State != GameSessionState.RoundActive)
+            {
+                _timer.Stop();
+
+                return;
+            }
 
             if (state != ConnectionState.Connected ||
                 _session.RequiresSynchronization)
@@ -539,12 +648,16 @@ namespace HogwartsQuiz.Pages
             }
             else
             {
+                if (!_roundEndTime.HasValue)
+                {
+                    return;
+                }
+
                 HideError();
 
                 UpdateTimer();
 
-                if (_roundEndTime.HasValue &&
-                    _roundEndTime.Value >
+                if (_roundEndTime.Value >
                         DateTimeOffset.UtcNow)
                 {
                     _timer.Start();
@@ -554,6 +667,7 @@ namespace HogwartsQuiz.Pages
                 }
             }
         }
+
 
         // Отображение состояния сети
         private void UpdateConnectionStatus(
@@ -623,6 +737,14 @@ namespace HogwartsQuiz.Pages
         private void OnErrorOccurred(
             string message)
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnErrorOccurred(message));
+
+                return;
+            }
+
             if (_isPageActive)
             {
                 ShowError(message);

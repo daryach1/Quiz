@@ -18,13 +18,24 @@ namespace HogwartsQuiz.Pages
         private bool _isLoading;
 
         // Неизвестен ли результат отправленного POST
-        private bool _creationOutcomeUnknown;
+        private bool CreationOutcomeUnknown =>
+            _session.CreationOutcomeUnknown;
 
         public CreateRoomPage()
         {
             InitializeComponent();
 
             _session = App.GameSession;
+
+            SetLoading(false);
+
+            if (CreationOutcomeUnknown)
+            {
+                ShowError(
+                    "Результат предыдущего запроса " +
+                    "создания комнаты неизвестен.\n" +
+                    "Необходимо уточнить её состояние на сервере.");
+            }
         }
 
         // Нажатие кнопки создания комнаты
@@ -33,7 +44,10 @@ namespace HogwartsQuiz.Pages
             RoutedEventArgs e)
         {
             // Защита от повторного нажатия
-            if (_isLoading || _creationOutcomeUnknown)
+            // и одновременной навигации
+            if (_isLoading ||
+                CreationOutcomeUnknown ||
+                NavigationManager.IsNavigating)
             {
                 return;
             }
@@ -97,12 +111,13 @@ namespace HogwartsQuiz.Pages
                 // с полученным от сервера PIN-кодом
                 var lobbyPage = new LobbyPage(pin);
 
-                if (NavigationService == null)
+                if (!MainWindow.Navigate(
+                        lobbyPage,
+                        clearHistory: true))
                 {
                     ShowError(
-                        "Не удалось открыть игровое лобби.");
-
-                    return;
+                        "Не удалось открыть игровое лобби. " +
+                        "Попробуйте повторить переход.");
                 }
 
                 NavigationService.Navigate(lobbyPage);
@@ -194,7 +209,7 @@ namespace HogwartsQuiz.Pages
             bool canEdit =
                 !isLoading &&
                 !_session.HasRoom &&
-                !_creationOutcomeUnknown;
+                !CreationOutcomeUnknown;
 
             QuestionCountComboBox.IsEnabled = canEdit;
 
@@ -202,7 +217,7 @@ namespace HogwartsQuiz.Pages
 
             CreateRoomButton.IsEnabled =
                 !isLoading &&
-                !_creationOutcomeUnknown;
+                !CreationOutcomeUnknown;
 
             BackButton.IsEnabled =
                 !isLoading &&
@@ -243,14 +258,11 @@ namespace HogwartsQuiz.Pages
                 Visibility.Collapsed;
         }
 
-        // Обработка ситуации, когда неизвестно,
-        // успел ли сервер создать комнату
+        // Отображение неизвестного результата создания комнаты
         private void MarkUnknownOutcome(string message)
         {
-            if (!_session.HasRoom)
+            if (CreationOutcomeUnknown)
             {
-                _creationOutcomeUnknown = true;
-
                 ShowError(
                     message +
                     "\nКомната могла быть создана на сервере. " +
@@ -268,13 +280,29 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
-            if (_isLoading || _session.HasRoom)
+            if (_isLoading ||
+                _session.HasRoom ||
+                NavigationManager.IsNavigating)
             {
                 return;
             }
 
-            NavigationService?.Navigate(
-                new MainPage());
+            try
+            {
+                if (!MainWindow.Navigate(
+                        new MainPage(),
+                        clearHistory: true))
+                {
+                    ShowError(
+                        "Не удалось вернуться в главное меню.");
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError(
+                    "Ошибка перехода в главное меню: " +
+                    ErrorMessageService.GetMessage(ex));
+            }
         }
     }
 }

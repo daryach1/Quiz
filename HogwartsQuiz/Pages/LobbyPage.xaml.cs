@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +8,7 @@ using System.Windows.Media;
 using HogwartsQuiz.Configuration;
 using HogwartsQuiz.Models;
 using HogwartsQuiz.Services;
+using System.Windows.Threading;
 
 namespace HogwartsQuiz.Pages
 {
@@ -25,6 +25,10 @@ namespace HogwartsQuiz.Pages
 
         // Защита от повторного перехода
         private bool _isNavigating;
+        // Ожидание завершения навигации
+        private bool _isNavigationPending;
+        // Выполняется ли выход из игровой комнаты
+        private bool _isLeaving;
 
         // Отмена операций при уходе со страницы
         private CancellationTokenSource? _pageCts;
@@ -57,6 +61,7 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
+            _isNavigationPending = false;
             if (_isPageActive)
             {
                 return;
@@ -64,6 +69,7 @@ namespace HogwartsQuiz.Pages
 
             _isPageActive = true;
             _isNavigating = false;
+            _isLeaving = false;
 
             _pageCts = new CancellationTokenSource();
 
@@ -173,6 +179,8 @@ namespace HogwartsQuiz.Pages
         private async Task ConnectToServerAsync()
         {
             if (_isBusy ||
+                _isNavigating ||
+                _isLeaving ||
                 !_session.HasRoom ||
                 !_isPageActive)
             {
@@ -279,9 +287,13 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
-            if (_isBusy ||
-                !_session.CanSendCommands ||
-                _session.State !=
+            if (!_isPageActive ||
+                 _isBusy ||
+                 _isNavigating ||
+                 _isLeaving ||
+                 NavigationManager.IsNavigating ||
+                 !_session.CanSendCommands ||
+                 _session.State !=
                     GameSessionState.WaitingForPlayers)
             {
                 return;
@@ -326,18 +338,60 @@ namespace HogwartsQuiz.Pages
         }
 
         // Получение первого вопроса
+
+        // Получение первого вопроса
         private void OnQuestionReceived(
             Question question)
         {
-            if (!_isPageActive || _isNavigating)
+            // Переходим в поток интерфейса WPF
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnQuestionReceived(question));
+
+                return;
+            }
+
+            // Проверяем состояние страницы
+            if (!_isPageActive ||
+                _isNavigating ||
+                _isLeaving)
             {
                 return;
             }
 
-            if (NavigationService == null)
+            // Проверяем актуальность игровой сессии
+            if (!_session.HasRoom ||
+                _session.State != GameSessionState.RoundActive ||
+                _session.CurrentQuestion == null)
             {
-                ShowError(
-                    "Не удалось открыть страницу игры.");
+                return;
+            }
+
+            // Если лобби ещё загружается,
+            // откладываем переход до завершения навигации
+            if (NavigationManager.IsNavigating)
+            {
+                if (_isNavigationPending)
+                {
+                    return;
+                }
+
+                _isNavigationPending = true;
+
+                NavigationManager.RunWhenIdle(() =>
+                {
+                    _isNavigationPending = false;
+
+                    if (_isPageActive &&
+                        !_isLeaving &&
+                        !_isNavigating &&
+                        _session.CurrentQuestion != null)
+                    {
+                        OnQuestionReceived(
+                            _session.CurrentQuestion);
+                    }
+                });
 
                 return;
             }
@@ -346,21 +400,49 @@ namespace HogwartsQuiz.Pages
             {
                 _isNavigating = true;
 
+                UpdateButtons();
+
                 var gamePage = new GamePage();
 
-                gamePage.SetQuestion(question);
+                // Используем актуальный вопрос общей сессии
+                gamePage.SetQuestion(
+                    _session.CurrentQuestion);
 
-                NavigationService.Navigate(gamePage);
+                if (!MainWindow.Navigate(
+                        gamePage,
+                        clearHistory: true,
+                        onError: message =>
+                        {
+                            _isNavigating = false;
+
+                            if (_isPageActive)
+                            {
+                                ShowError(message);
+
+                                UpdateButtons();
+                            }
+                        }))
+                {
+                    _isNavigating = false;
+
+                    ShowError(
+                        "Не удалось открыть страницу игры.");
+
+                    UpdateButtons();
+                }
             }
             catch (Exception ex)
             {
                 _isNavigating = false;
 
-                ShowError(
-                    "Ошибка перехода к игре: " +
-                    ex.Message);
+                if (_isPageActive)
+                {
+                    ShowError(
+                        "Ошибка перехода к игре: " +
+                        ErrorMessageService.GetMessage(ex));
 
-                UpdateButtons();
+                    UpdateButtons();
+                }
             }
         }
 
@@ -368,6 +450,14 @@ namespace HogwartsQuiz.Pages
         private void OnConnectionStateChanged(
             ConnectionState state)
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnConnectionStateChanged(state));
+
+                return;
+            }
+
             if (!_isPageActive)
             {
                 return;
@@ -395,8 +485,16 @@ namespace HogwartsQuiz.Pages
 
         // Изменение состояния игры
         private void OnSessionStateChanged(
-            GameSessionState state)
+                GameSessionState state)
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnSessionStateChanged(state));
+
+                return;
+            }
+
             if (!_isPageActive)
             {
                 return;
@@ -408,7 +506,15 @@ namespace HogwartsQuiz.Pages
         // Отображение сетевой ошибки
         private void OnErrorOccurred(string message)
         {
-            if (!_isPageActive)
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnErrorOccurred(message));
+
+                return;
+            }
+
+            if (!_isPageActive || _isLeaving)
             {
                 return;
             }
@@ -534,9 +640,9 @@ namespace HogwartsQuiz.Pages
             StartGameButton.IsEnabled =
                 !_isBusy &&
                 !_isNavigating &&
+                !_isLeaving &&
                 _session.CanSendCommands &&
-                _session.State ==
-                    GameSessionState.WaitingForPlayers;
+                _session.State == GameSessionState.WaitingForPlayers;
 
             StartGameButton.Content =
                 isWaitingForQuestion
@@ -544,10 +650,14 @@ namespace HogwartsQuiz.Pages
                     : "НАЧАТЬ ИГРУ";
 
             ExitButton.IsEnabled =
-                !_isBusy && !_isNavigating;
+                !_isBusy &&
+                !_isNavigating &&
+                !_isLeaving;
 
             CopyPinButton.IsEnabled =
-                _session.HasRoom;
+                _session.HasRoom &&
+                !_isLeaving &&
+                !_isNavigating;
 
             bool canReconnect =
                 _session.HasRoom &&
@@ -562,7 +672,10 @@ namespace HogwartsQuiz.Pages
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
-            ReconnectButton.IsEnabled = !_isBusy;
+            ReconnectButton.IsEnabled =
+                !_isBusy &&
+                !_isNavigating &&
+                !_isLeaving;
 
             LoadingPanel.Visibility =
                 _isBusy || isWaitingForQuestion
@@ -599,10 +712,18 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
-            if (_isBusy || _isNavigating)
+            if (!_isPageActive ||
+                _isBusy ||
+                _isNavigating ||
+                _isLeaving ||
+                NavigationManager.IsNavigating)
             {
                 return;
             }
+
+            _isLeaving = true;
+
+            UpdateButtons();
 
             MessageBoxResult result = MessageBox.Show(
                 "Вы действительно хотите выйти из лобби?\n" +
@@ -613,8 +734,24 @@ namespace HogwartsQuiz.Pages
 
             if (result != MessageBoxResult.Yes)
             {
+                _isLeaving = false;
+
+                UpdateButtons();
+
+                // Проверяем, не пришёл ли вопрос
+                // во время отображения диалогового окна
+                if (_session.State ==
+                        GameSessionState.RoundActive &&
+                    _session.CurrentQuestion != null)
+                {
+                    OnQuestionReceived(
+                        _session.CurrentQuestion);
+                }
+
                 return;
             }
+
+            HideError();
 
             SetBusy(
                 true,
@@ -624,22 +761,37 @@ namespace HogwartsQuiz.Pages
             {
                 await _session.ResetSessionAsync();
 
-                NavigationService?.Navigate(
-                    new MainPage());
+                if (!_isPageActive)
+                {
+                    return;
+                }
+
+                if (!MainWindow.Navigate(
+                        new MainPage(),
+                        clearHistory: true))
+                {
+                    ShowError(
+                        "Сессия завершена, но не удалось " +
+                        "открыть главное меню. " +
+                        "Попробуйте повторить выход.");
+                }
             }
             catch (Exception ex)
             {
                 if (_isPageActive)
                 {
                     ShowError(
-                        "Ошибка отключения: " +
+                        "Ошибка выхода из лобби: " +
                         ErrorMessageService.GetMessage(ex));
                 }
             }
             finally
             {
+                _isLeaving = false;
+
                 SetBusy(false);
             }
         }
+
     }
 }
