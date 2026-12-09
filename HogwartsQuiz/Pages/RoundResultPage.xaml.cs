@@ -1,35 +1,141 @@
-﻿using System.Collections.ObjectModel;
+﻿
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using HogwartsQuiz.Models;
+using HogwartsQuiz.Services;
 
 namespace HogwartsQuiz.Pages
 {
     public partial class RoundResultPage : Page
     {
-        // Результаты, полученные от сервера
-        private readonly ObservableCollection<LeaderboardEntry>
-            _leaderboard = new ObservableCollection<LeaderboardEntry>();
+        // Общая игровая сессия
+        private readonly GameSessionService _session;
 
-        // Завершённый вопрос
+        // Текущий вопрос
         private Question? _currentQuestion;
 
-        // Получены ли результаты раунда
-        private bool _hasResults = false;
+        // Результаты текущего раунда
+        private RoundResult? _currentResult;
 
-        // Состояние подключения к серверу
-        private bool _isConnected = false;
+        // Активна ли страница
+        private bool _isPageActive;
+
+        // Защита от повторной навигации
+        private bool _isNavigating;
+
+        // Будет включено после согласования API
+        private const bool RoundControlApiReady = false;
 
         public RoundResultPage()
         {
             InitializeComponent();
 
-            // Привязываем коллекцию к таблице
-            LeaderboardListBox.ItemsSource = _leaderboard;
+            _session = App.GameSession;
+        }
 
-            UpdateInterface();
+        // Загрузка страницы
+        private void Page_Loaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_isPageActive)
+            {
+                return;
+            }
+
+            _isPageActive = true;
+            _isNavigating = false;
+
+            SubscribeToEvents();
+
+            UpdateConnectionStatus(
+                _session.ConnectionStatus);
+
+            if (!_session.HasRoom)
+            {
+                ShowError(
+                    "Игровая комната отсутствует.");
+
+                UpdateButtons();
+
+                return;
+            }
+
+            // Проверяем, не поступил ли новый вопрос
+            // во время перехода между страницами
+            if (_session.State ==
+                    GameSessionState.RoundActive &&
+                _session.CurrentQuestion != null)
+            {
+                OnQuestionReceived(
+                    _session.CurrentQuestion);
+
+                return;
+            }
+
+            // Получаем результаты из общей сессии
+            if (_session.CurrentQuestion != null &&
+                _session.CurrentRoundResult != null)
+            {
+                SetRoundResult(
+                    _session.CurrentQuestion,
+                    _session.CurrentRoundResult);
+            }
+
+            UpdateButtons();
+        }
+
+        // Выгрузка страницы
+        private void Page_Unloaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            _isPageActive = false;
+
+            UnsubscribeFromEvents();
+
+            // WebSocket не закрываем
+        }
+
+        // Подписка на события
+        private void SubscribeToEvents()
+        {
+            _session.QuestionReceived +=
+                OnQuestionReceived;
+
+            _session.RoundResultReceived +=
+                OnRoundResultReceived;
+
+            _session.ConnectionStateChanged +=
+                OnConnectionStateChanged;
+
+            _session.SessionStateChanged +=
+                OnSessionStateChanged;
+
+            _session.ErrorOccurred +=
+                OnErrorOccurred;
+        }
+
+        // Отписка от событий
+        private void UnsubscribeFromEvents()
+        {
+            _session.QuestionReceived -=
+                OnQuestionReceived;
+
+            _session.RoundResultReceived -=
+                OnRoundResultReceived;
+
+            _session.ConnectionStateChanged -=
+                OnConnectionStateChanged;
+
+            _session.SessionStateChanged -=
+                OnSessionStateChanged;
+
+            _session.ErrorOccurred -=
+                OnErrorOccurred;
         }
 
         // Отображение результатов раунда
@@ -39,183 +145,469 @@ namespace HogwartsQuiz.Pages
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.Invoke(() =>
-                    SetRoundResult(question, result));
-
-                return;
-            }
-
-            // Проверяем полученные данные
-            if (question == null ||
-                result == null ||
-                question.Options == null ||
-                result.Leaderboard == null ||
-                question.QuestionNumber <= 0 ||
-                question.TotalQuestions <= 0 ||
-                question.QuestionNumber > question.TotalQuestions)
-            {
-                _hasResults = false;
-
-                StatusText.Text =
-                    "Получены некорректные результаты раунда";
-
-                UpdateInterface();
+                Dispatcher.InvokeAsync(
+                    () => SetRoundResult(
+                        question,
+                        result));
 
                 return;
             }
 
             _currentQuestion = question;
+            _currentResult = result;
 
-            // Находим правильный вариант по ID
-            AnswerOption? correctOption =
-                question.Options.FirstOrDefault(
-                    option => option != null &&
-                    option.Id == result.CorrectOptionId);
+            HideError();
 
-            if (correctOption == null)
-            {
-                _hasResults = false;
-
-                StatusText.Text =
-                    "Не удалось определить правильный вариант";
-
-                UpdateInterface();
-
-                return;
-            }
-
-            // Отображаем номер завершённого вопроса
+            // Номер вопроса
             QuestionNumberText.Text =
                 $"Вопрос {question.QuestionNumber} " +
                 $"из {question.TotalQuestions}";
 
-            // Отображаем правильный ответ
-            CorrectAnswerText.Text = correctOption.Text;
+            // Текст вопроса
+            QuestionText.Text = question.Text;
 
-            // Обновляем таблицу рейтинга
-            _leaderboard.Clear();
+            // Поиск правильного ответа
+            DisplayCorrectAnswer(
+                question,
+                result);
 
-            foreach (LeaderboardEntry player
-                     in result.Leaderboard)
-            {
-                if (player != null)
-                {
-                    _leaderboard.Add(player);
-                }
-            }
+            // Отображение рейтинга
+            DisplayLeaderboard(result);
 
-            _hasResults = true;
+            StatusText.Text =
+                "Результаты раунда получены.";
 
-            // Проверяем, был ли вопрос последним
-            if (question.QuestionNumber ==
-                question.TotalQuestions)
-            {
-                NextQuestionButton.Content =
-                    "ИТОГОВЫЕ РЕЗУЛЬТАТЫ";
-            }
-            else
-            {
-                NextQuestionButton.Content =
-                    "СЛЕДУЮЩИЙ ВОПРОС";
-            }
-
-            StatusText.Text = _isConnected
-                ? "Результаты раунда получены"
-                : "Результаты получены. Нет подключения к серверу";
-
-            UpdateInterface();
+            UpdateButtons();
         }
 
-        // Обновление состояния подключения
-        public void SetConnectionStatus(bool isConnected)
+        // Отображение правильного ответа
+        private void DisplayCorrectAnswer(
+            Question question,
+            RoundResult result)
         {
-            if (!Dispatcher.CheckAccess())
+            var correctAnswer =
+                question.Options?.FirstOrDefault(
+                    option => option.Id ==
+                        result.CorrectOptionId);
+
+            if (correctAnswer == null)
             {
-                Dispatcher.Invoke(() =>
-                    SetConnectionStatus(isConnected));
+                CorrectAnswerText.Text =
+                    "Правильный ответ не найден.";
+
+                ShowError(
+                    "Идентификатор правильного ответа " +
+                    "не соответствует вариантам вопроса.");
 
                 return;
             }
 
-            _isConnected = isConnected;
-
-            if (_isConnected)
-            {
-                ConnectionIndicator.Fill =
-                    Brushes.LightGreen;
-
-                StatusText.Text =
-                    "Подключение к серверу установлено";
-            }
-            else
-            {
-                ConnectionIndicator.Fill =
-                    Brushes.IndianRed;
-
-                StatusText.Text =
-                    "Нет подключения к серверу";
-            }
-
-            UpdateInterface();
+            CorrectAnswerText.Text =
+                correctAnswer.Text;
         }
 
-        // Обновление элементов интерфейса
-        private void UpdateInterface()
+        // Отображение таблицы лидеров
+        private void DisplayLeaderboard(
+            RoundResult result)
         {
-            PlayerCountText.Text = _hasResults
-                ? _leaderboard.Count.ToString()
-                : "—";
+            if (result.Leaderboard == null ||
+                !result.Leaderboard.Any())
+            {
+                LeaderboardItemsControl.ItemsSource =
+                    null;
+
+                EmptyLeaderboardText.Text =
+                    "Нет данных о рейтинге участников.";
+
+                EmptyLeaderboardText.Visibility =
+                    Visibility.Visible;
+
+                return;
+            }
+
+            var leaderboard =
+                result.Leaderboard
+                    .OrderBy(player => player.Rank)
+                    .Select(player =>
+                        new LeaderboardDisplayItem
+                        {
+                            Rank = player.Rank,
+
+                            Nickname = player.Nickname,
+
+                            House = TranslateHouse(
+                                player.House),
+
+                            Score = player.Score
+                        })
+                    .ToList();
+
+            LeaderboardItemsControl.ItemsSource =
+                leaderboard;
 
             EmptyLeaderboardText.Visibility =
-                _leaderboard.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            EmptyLeaderboardText.Text = _hasResults
-                ? "В рейтинге нет участников"
-                : "Ожидание результатов от сервера...";
-
-            NextQuestionButton.IsEnabled =
-                _hasResults &&
-                _isConnected &&
-                _currentQuestion != null;
+                Visibility.Collapsed;
         }
 
-        // Переход к следующему вопросу
+        // Перевод названия факультета
+        private static string TranslateHouse(
+            string? house)
+        {
+            switch (house?.Trim().ToLowerInvariant())
+            {
+                case "gryffindor":
+                    return "Гриффиндор";
+
+                case "slytherin":
+                    return "Слизерин";
+
+                case "ravenclaw":
+                    return "Когтевран";
+
+                case "hufflepuff":
+                    return "Пуффендуй";
+
+                default:
+                    return house ?? "—";
+            }
+        }
+
+        // Получение обновлённых результатов
+        private void OnRoundResultReceived(
+            RoundResult result)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => OnRoundResultReceived(result));
+
+                return;
+            }
+
+            if (!_isPageActive || _isNavigating)
+            {
+                return;
+            }
+
+            var question =
+                _session.CurrentQuestion ??
+                _currentQuestion;
+
+            if (question != null)
+            {
+                SetRoundResult(
+                    question,
+                    result);
+            }
+        }
+
+        // Получение следующего вопроса
+        private void OnQuestionReceived(
+            Question question)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => OnQuestionReceived(question));
+
+                return;
+            }
+
+            if (!_isPageActive || _isNavigating)
+            {
+                return;
+            }
+
+            if (NavigationService == null)
+            {
+                ShowError(
+                    "Сервис навигации недоступен.");
+
+                return;
+            }
+
+            try
+            {
+                _isNavigating = true;
+
+                UpdateButtons();
+
+                var gamePage = new GamePage();
+
+                gamePage.SetQuestion(question);
+
+                if (!NavigationService.Navigate(gamePage))
+                {
+                    _isNavigating = false;
+
+                    ShowError(
+                        "Переход к вопросу отменён.");
+
+                    UpdateButtons();
+                }
+            }
+            catch (Exception ex)
+            {
+                _isNavigating = false;
+
+                ShowError(
+                    "Ошибка перехода к вопросу: " +
+                    ex.Message);
+
+                UpdateButtons();
+            }
+        }
+
+        // Нажатие кнопки следующего вопроса
         private void NextQuestion_Click(
             object sender,
             RoutedEventArgs e)
         {
-            if (!_isConnected ||
-                !_hasResults ||
-                _currentQuestion == null)
+            if (_currentQuestion == null ||
+                _currentResult == null ||
+                !_session.CanSendCommands ||
+                _isNavigating)
             {
                 return;
             }
 
-            // Если завершён последний вопрос
-            if (_currentQuestion.QuestionNumber ==
-                _currentQuestion.TotalQuestions)
-            {
-                // TODO: Получить итоговый рейтинг
-                // через GET /api/rooms/{pin}/leaderboard.
-                // После успешного ответа открыть
-                // FinalResultPage.
-
-                StatusText.Text =
-                    "Получение итоговых результатов " +
-                    "через API ещё не подключено";
-
-                return;
-            }
-
-            // TODO: Отправить серверу команду
-            // перехода к следующему вопросу.
-            // Дождаться события new_question.
+            // Отправку команды подключим после
+            // согласования протокола с Backend.
 
             StatusText.Text =
-                "Команда следующего вопроса " +
-                "ещё не подключена к серверу";
+                "Команда управления раундом " +
+                "ещё не подключена.";
+        }
+
+        // Изменение состояния игровой сессии
+        private void OnSessionStateChanged(
+            GameSessionState state)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => OnSessionStateChanged(state));
+
+                return;
+            }
+
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            if (state == GameSessionState.GameFinished)
+            {
+                StatusText.Text =
+                    "Викторина завершена. " +
+                    "Ожидание итоговых результатов.";
+            }
+
+            UpdateButtons();
+        }
+
+        // Изменение состояния подключения
+        private void OnConnectionStateChanged(
+            ConnectionState state)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => OnConnectionStateChanged(state));
+
+                return;
+            }
+
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            UpdateConnectionStatus(state);
+
+            UpdateButtons();
+        }
+
+        // Отображение состояния подключения
+        private void UpdateConnectionStatus(
+            ConnectionState state)
+        {
+            string message;
+            string color;
+
+            switch (state)
+            {
+                case ConnectionState.Connected:
+
+                    message =
+                        "Соединение установлено";
+
+                    color = "#60D394";
+
+                    break;
+
+                case ConnectionState.Connecting:
+
+                    message =
+                        "Подключение к серверу...";
+
+                    color = "#78B5FF";
+
+                    break;
+
+                case ConnectionState.Reconnecting:
+
+                    message =
+                        "Восстановление соединения...";
+
+                    color = "#FFDB58";
+
+                    break;
+
+                case ConnectionState.Failed:
+
+                    message =
+                        "Сервер недоступен";
+
+                    color = "#FF7676";
+
+                    break;
+
+                default:
+
+                    message =
+                        "Нет подключения";
+
+                    color = "#8D9CB5";
+
+                    break;
+            }
+
+            ConnectionStatusText.Text = message;
+
+            var brush = new SolidColorBrush(
+                (Color)ColorConverter
+                    .ConvertFromString(color));
+
+            ConnectionStatusText.Foreground =
+                brush;
+
+            ConnectionIndicator.Fill =
+                brush;
+        }
+
+        // Управление доступностью кнопок
+        private void UpdateButtons()
+        {
+            bool hasResults =
+                _currentQuestion != null &&
+                _currentResult != null;
+
+            bool isLastQuestion =
+                _currentQuestion != null &&
+                _currentQuestion.TotalQuestions > 0 &&
+                _currentQuestion.QuestionNumber ==
+                    _currentQuestion.TotalQuestions;
+
+            NextQuestionButton.Content =
+                isLastQuestion
+                    ? "ИТОГОВЫЕ РЕЗУЛЬТАТЫ"
+                    : "СЛЕДУЮЩИЙ ВОПРОС";
+
+            NextQuestionButton.IsEnabled =
+                RoundControlApiReady &&
+                hasResults &&
+                !_isNavigating &&
+                _session.CanSendCommands &&
+                _session.State ==
+                    GameSessionState.RoundFinished;
+
+            if (!hasResults)
+            {
+                return;
+            }
+
+            if (_session.State ==
+                GameSessionState.GameFinished)
+            {
+                StatusText.Text =
+                    "Викторина завершена.";
+
+                return;
+            }
+
+            if (_session.RequiresSynchronization)
+            {
+                StatusText.Text =
+                    "Необходимо восстановить " +
+                    "состояние игровой сессии.";
+
+                return;
+            }
+
+            if (_session.ConnectionStatus !=
+                ConnectionState.Connected)
+            {
+                StatusText.Text =
+                    "Ожидание подключения к серверу.";
+
+                return;
+            }
+
+            if (!RoundControlApiReady)
+            {
+                StatusText.Text =
+                    "Ожидание следующего события сервера.";
+            }
+        }
+
+        // Получение ошибки
+        private void OnErrorOccurred(string message)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => OnErrorOccurred(message));
+
+                return;
+            }
+
+            if (_isPageActive)
+            {
+                ShowError(message);
+            }
+        }
+
+        // Отображение ошибки
+        private void ShowError(string message)
+        {
+            ErrorText.Text = message;
+
+            ErrorPanel.Visibility =
+                Visibility.Visible;
+        }
+
+        // Скрытие ошибки
+        private void HideError()
+        {
+            ErrorText.Text = string.Empty;
+
+            ErrorPanel.Visibility =
+                Visibility.Collapsed;
+        }
+
+        // Модель отображения рейтинга
+        public class LeaderboardDisplayItem
+        {
+            public int Rank { get; set; }
+
+            public string Nickname { get; set; }
+                = string.Empty;
+
+            public string House { get; set; }
+                = string.Empty;
+
+            public int Score { get; set; }
         }
     }
 }
