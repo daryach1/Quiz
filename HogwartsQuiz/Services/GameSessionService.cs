@@ -45,6 +45,13 @@ namespace HogwartsQuiz.Services
             private set;
         }
 
+        // Локальное время получения текущего вопроса
+        public DateTimeOffset? QuestionReceivedAt
+        {
+            get;
+            private set;
+        }
+
         // Последние результаты раунда
         public RoundResult? CurrentRoundResult
         {
@@ -324,6 +331,9 @@ namespace HogwartsQuiz.Services
         private void OnNewQuestionReceived(
             Question question)
         {
+            DateTimeOffset receivedAt =
+        DateTimeOffset.UtcNow;
+
             RunForCurrentSession(() =>
             {
                 if (!HasRoom ||
@@ -332,7 +342,20 @@ namespace HogwartsQuiz.Services
                     return;
                 }
 
+                // Не перезапускаем таймер при повторном
+                // получении того же вопроса
+                if (CurrentQuestion?.Id ==
+                        question.Id &&
+                    CurrentQuestion?.QuestionNumber ==
+                        question.QuestionNumber)
+                {
+                    return;
+                }
+
                 CurrentQuestion = question;
+
+                QuestionReceivedAt = receivedAt;
+
                 CurrentRoundResult = null;
 
                 SetState(GameSessionState.RoundActive);
@@ -446,6 +469,7 @@ namespace HogwartsQuiz.Services
                 RoomPin = string.Empty;
                 RoomSettings = null;
                 CurrentQuestion = null;
+                QuestionReceivedAt = null;
                 CurrentRoundResult = null;
 
                 FinalLeaderboard =

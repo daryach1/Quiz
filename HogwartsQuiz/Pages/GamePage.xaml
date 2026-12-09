@@ -1,159 +1,152 @@
 ﻿<Page x:Class="HogwartsQuiz.Pages.GamePage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      Background="Transparent">
+      Background="Transparent"
+      Loaded="Page_Loaded"
+      Unloaded="Page_Unloaded">
 
     <Page.Resources>
 
-        <!-- Стиль карточек вариантов ответа -->
+        <!-- Стиль информационных карточек -->
 
-        <Style x:Key="AnswerCardStyle"
+        <Style x:Key="GameCardStyle"
                TargetType="Border">
 
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Padding" Value="20"/>
-            <Setter Property="Margin" Value="6"/>
-            <Setter Property="MinHeight" Value="100"/>
+            <Setter Property="Background"
+                    Value="#102F70"/>
 
-        </Style>
+            <Setter Property="BorderBrush"
+                    Value="#3265AC"/>
 
-        <!-- Стиль текста вариантов ответа -->
+            <Setter Property="BorderThickness"
+                    Value="1"/>
 
-        <Style x:Key="AnswerTextStyle"
-               TargetType="TextBlock">
+            <Setter Property="CornerRadius"
+                    Value="12"/>
 
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontSize" Value="22"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-
-        </Style>
-
-        <!-- Стиль символов вариантов ответа -->
-
-        <Style x:Key="AnswerSymbolStyle"
-               TargetType="TextBlock">
-
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontSize" Value="32"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,20,0"/>
-
-        </Style>
-
-        <!-- Стиль индикаторов прогресса -->
-
-        <Style x:Key="GameProgressStyle"
-               TargetType="ProgressBar">
-
-            <Setter Property="Height" Value="10"/>
-            <Setter Property="Background" Value="#3265AC"/>
-            <Setter Property="Foreground" Value="#FFDB58"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Minimum" Value="0"/>
-            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="Padding"
+                    Value="20"/>
 
         </Style>
 
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
 
-        <Grid Margin="40,20"
-              MaxWidth="1100">
+        <StackPanel MaxWidth="900"
+                    Margin="30">
 
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+            <!-- Заголовок -->
 
-            <!-- Верхняя часть: прогресс и таймер -->
+            <TextBlock Text="ГАРРИ ПОТТЕР"
+                       Style="{StaticResource TitleStyle}"
+                       FontSize="32"
+                       TextAlignment="Center"/>
 
-            <Grid Grid.Row="0"
-                  Margin="0,0,0,20">
+            <TextBlock Text="Игровой раунд"
+                       Style="{StaticResource SubtitleStyle}"
+                       TextAlignment="Center"
+                       Margin="0,8,0,20"/>
 
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="25"/>
-                    <ColumnDefinition Width="180"/>
-                </Grid.ColumnDefinitions>
+            <!-- Состояние подключения -->
 
-                <!-- Прогресс викторины -->
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Margin="0,0,0,20">
 
-                <StackPanel Grid.Column="0"
-                            VerticalAlignment="Center">
+                <Ellipse x:Name="ConnectionIndicator"
+                         Width="10"
+                         Height="10"
+                         Fill="#8D9CB5"
+                         VerticalAlignment="Center"
+                         Margin="0,0,8,0"/>
 
-                    <TextBlock x:Name="QuestionNumberText"
-                               Text="ВОПРОС — ИЗ —"
-                               Foreground="#FFDB58"
-                               FontSize="26"
-                               FontWeight="Bold"
-                               Margin="0,0,0,12"/>
+                <TextBlock x:Name="ConnectionStatusText"
+                           Text="Нет подключения"
+                           Foreground="#B5C9ED"
+                           FontSize="15"/>
 
-                    <ProgressBar x:Name="QuestionProgressBar"
-                                 Style="{StaticResource GameProgressStyle}"
-                                 Value="0"/>
+            </StackPanel>
 
-                    <TextBlock Text="Прогресс викторины"
-                               Foreground="#B5C9ED"
-                               FontSize="15"
-                               Margin="0,8,0,0"/>
+            <!-- Номер текущего вопроса -->
 
-                </StackPanel>
+            <Grid Margin="0,0,0,10">
 
-                <!-- Карточка таймера -->
+                <TextBlock Text="Ход викторины"
+                           Foreground="#B5C9ED"
+                           FontSize="16"/>
 
-                <Border Grid.Column="2"
-                        Background="#102F70"
-                        BorderBrush="#3265AC"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="15">
-
-                    <StackPanel>
-
-                        <TextBlock Text="ОСТАЛОСЬ"
-                                   Foreground="#B5C9ED"
-                                   FontSize="15"
-                                   HorizontalAlignment="Center"/>
-
-                        <TextBlock x:Name="TimerText"
-                                   Text="--:--"
-                                   Foreground="#FFDB58"
-                                   FontSize="42"
-                                   FontWeight="Bold"
-                                   HorizontalAlignment="Center"/>
-
-                        <ProgressBar x:Name="TimerProgressBar"
-                                     Style="{StaticResource GameProgressStyle}"
-                                     Value="0"
-                                     Margin="0,8,0,0"/>
-
-                    </StackPanel>
-
-                </Border>
+                <TextBlock x:Name="QuestionNumberText"
+                           Text="Вопрос — из —"
+                           Foreground="#FFDB58"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Right"/>
 
             </Grid>
 
-            <!-- Карточка текущего вопроса -->
+            <!-- Общий прогресс игры -->
 
-            <Border Grid.Row="1"
-                    Background="#102F70"
-                    BorderBrush="#3265AC"
-                    BorderThickness="1"
-                    CornerRadius="12"
-                    Padding="30"
-                    MinHeight="140"
+            <ProgressBar x:Name="GameProgressBar"
+                         Height="7"
+                         Minimum="0"
+                         Maximum="1"
+                         Value="0"
+                         Foreground="#FFDB58"
+                         Background="#102F70"
+                         BorderThickness="0"
+                         Margin="0,0,0,20"/>
+
+            <!-- Таймер -->
+
+            <Border Style="{StaticResource GameCardStyle}"
+                    Margin="0,0,0,20">
+
+                <StackPanel>
+
+                    <TextBlock Text="ОСТАВШЕЕСЯ ВРЕМЯ"
+                               Foreground="#B5C9ED"
+                               FontSize="14"
+                               TextAlignment="Center"/>
+
+                    <TextBlock x:Name="TimerText"
+                               Text="—"
+                               Foreground="#FFDB58"
+                               FontSize="48"
+                               FontWeight="Bold"
+                               TextAlignment="Center"
+                               Margin="0,5"/>
+
+                    <TextBlock Text="секунд"
+                               Foreground="#B5C9ED"
+                               FontSize="14"
+                               TextAlignment="Center"
+                               Margin="0,0,0,15"/>
+
+                    <ProgressBar x:Name="TimerProgressBar"
+                                 Minimum="0"
+                                 Maximum="1"
+                                 Value="0"
+                                 Height="10"
+                                 Foreground="#FFDB58"
+                                 Background="#081C5C"
+                                 BorderThickness="0"/>
+
+                </StackPanel>
+
+            </Border>
+
+            <!-- Текст вопроса -->
+
+            <Border Style="{StaticResource GameCardStyle}"
+                    MinHeight="130"
                     Margin="0,0,0,20">
 
                 <TextBlock x:Name="QuestionText"
                            Text="Ожидание вопроса от сервера..."
-                           Foreground="#F1F5FF"
-                           FontSize="30"
+                           Foreground="White"
+                           FontSize="26"
                            FontWeight="SemiBold"
                            TextAlignment="Center"
                            TextWrapping="Wrap"
@@ -161,189 +154,122 @@
 
             </Border>
 
-            <!-- Четыре варианта ответа -->
+            <!-- Варианты ответа -->
 
-            <UniformGrid Grid.Row="2"
-                         Rows="2"
-                         Columns="2"
-                         Margin="-6,0,-6,20">
+            <ItemsControl x:Name="AnswersItemsControl"
+                          Margin="0,0,0,20">
 
-                <!-- Вариант A -->
+                <ItemsControl.ItemsPanel>
 
-                <Border Background="#A83249"
-                        Style="{StaticResource AnswerCardStyle}">
+                    <ItemsPanelTemplate>
 
-                    <Grid>
+                        <UniformGrid Columns="2"/>
 
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                    </ItemsPanelTemplate>
 
-                        <TextBlock Grid.Column="0"
-                                   Text="▲"
-                                   Style="{StaticResource AnswerSymbolStyle}"/>
+                </ItemsControl.ItemsPanel>
 
-                        <TextBlock x:Name="AnswerAText"
-                                   Grid.Column="1"
-                                   Text="—"
-                                   Style="{StaticResource AnswerTextStyle}"/>
+                <ItemsControl.ItemTemplate>
 
-                    </Grid>
+                    <DataTemplate>
 
-                </Border>
+                        <Border Background="{Binding Background}"
+                                BorderBrush="#3265AC"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="18"
+                                Margin="5"
+                                MinHeight="100">
 
-                <!-- Вариант B -->
+                            <Grid>
 
-                <Border Background="#185EB0"
-                        Style="{StaticResource AnswerCardStyle}">
+                                <Grid.ColumnDefinitions>
 
-                    <Grid>
+                                    <ColumnDefinition Width="45"/>
 
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
 
-                        <TextBlock Grid.Column="0"
-                                   Text="◆"
-                                   Style="{StaticResource AnswerSymbolStyle}"/>
+                                </Grid.ColumnDefinitions>
 
-                        <TextBlock x:Name="AnswerBText"
-                                   Grid.Column="1"
-                                   Text="—"
-                                   Style="{StaticResource AnswerTextStyle}"/>
+                                <!-- Символ ответа -->
 
-                    </Grid>
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding Symbol}"
+                                           Foreground="White"
+                                           FontSize="30"
+                                           VerticalAlignment="Center"/>
 
-                </Border>
+                                <!-- Текст ответа -->
 
-                <!-- Вариант C -->
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Text}"
+                                           Foreground="White"
+                                           FontSize="20"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center"/>
 
-                <Border Background="#967018"
-                        Style="{StaticResource AnswerCardStyle}">
+                            </Grid>
 
-                    <Grid>
+                        </Border>
 
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                    </DataTemplate>
 
-                        <TextBlock Grid.Column="0"
-                                   Text="●"
-                                   Style="{StaticResource AnswerSymbolStyle}"/>
+                </ItemsControl.ItemTemplate>
 
-                        <TextBlock x:Name="AnswerCText"
-                                   Grid.Column="1"
-                                   Text="—"
-                                   Style="{StaticResource AnswerTextStyle}"/>
+            </ItemsControl>
 
-                    </Grid>
+            <!-- Статистика ответов -->
 
-                </Border>
-
-                <!-- Вариант D -->
-
-                <Border Background="#18744D"
-                        Style="{StaticResource AnswerCardStyle}">
-
-                    <Grid>
-
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0"
-                                   Text="■"
-                                   Style="{StaticResource AnswerSymbolStyle}"/>
-
-                        <TextBlock x:Name="AnswerDText"
-                                   Grid.Column="1"
-                                   Text="—"
-                                   Style="{StaticResource AnswerTextStyle}"/>
-
-                    </Grid>
-
-                </Border>
-
-            </UniformGrid>
-
-            <!-- Статистика ответивших игроков -->
-
-            <Border Grid.Row="3"
-                    Background="#102F70"
-                    BorderBrush="#3265AC"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="20"
+            <Border Style="{StaticResource GameCardStyle}"
                     Margin="0,0,0,15">
 
-                <StackPanel>
+                <Grid>
 
-                    <Grid Margin="0,0,0,12">
-
-                        <TextBlock Text="Ответили участников"
-                                   Foreground="#F1F5FF"
-                                   FontSize="20"
-                                   VerticalAlignment="Center"/>
-
-                        <TextBlock x:Name="AnswerCountText"
-                                   Text="— / —"
-                                   Foreground="#FFDB58"
-                                   FontSize="24"
-                                   FontWeight="Bold"
-                                   HorizontalAlignment="Right"/>
-
-                    </Grid>
-
-                    <ProgressBar x:Name="AnswerProgressBar"
-                                 Style="{StaticResource GameProgressStyle}"
-                                 Value="0"/>
-
-                    <TextBlock x:Name="AnswerStatusText"
-                               Text="Ожидание данных об ответах"
+                    <TextBlock Text="Ответили участников"
                                Foreground="#B5C9ED"
-                               FontSize="15"
-                               Margin="0,10,0,0"/>
+                               FontSize="18"
+                               VerticalAlignment="Center"/>
 
-                </StackPanel>
+                    <TextBlock x:Name="AnsweredPlayersText"
+                               Text="— / —"
+                               Foreground="#FFDB58"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Right"/>
+
+                </Grid>
 
             </Border>
 
-            <!-- Состояние игрового раунда и подключения -->
+            <!-- Состояние раунда -->
 
-            <StackPanel Grid.Row="4">
+            <TextBlock x:Name="RoundStatusText"
+                       Text="Ожидание данных от сервера..."
+                       Foreground="#B5C9ED"
+                       FontSize="16"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,15"/>
 
-                <TextBlock x:Name="RoundStatusText"
-                           Text="Ожидание начала раунда"
-                           Foreground="#FFDB58"
-                           FontSize="18"
-                           TextAlignment="Center"
-                           TextWrapping="Wrap"
-                           Margin="0,0,0,10"/>
+            <!-- Сообщение об ошибке -->
 
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Center">
+            <Border x:Name="ErrorPanel"
+                    Background="#40253D"
+                    BorderBrush="#FF7676"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12"
+                    Visibility="Collapsed">
 
-                    <Ellipse x:Name="ConnectionIndicator"
-                             Width="10"
-                             Height="10"
-                             Fill="#8D9CB5"
-                             VerticalAlignment="Center"
-                             Margin="0,0,8,0"/>
+                <TextBlock x:Name="ErrorText"
+                           Foreground="#FF9999"
+                           FontSize="15"
+                           TextWrapping="Wrap"/>
 
-                    <TextBlock x:Name="StatusText"
-                               Text="Сервер пока не подключён"
-                               Foreground="#B5C9ED"
-                               FontSize="16"/>
+            </Border>
 
-                </StackPanel>
-
-            </StackPanel>
-
-        </Grid>
+        </StackPanel>
 
     </ScrollViewer>
 

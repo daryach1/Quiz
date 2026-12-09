@@ -1,274 +1,672 @@
 ﻿
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using HogwartsQuiz.Models;
+using HogwartsQuiz.Services;
 
 namespace HogwartsQuiz.Pages
 {
     public partial class GamePage : Page
     {
-        // Текущий вопрос, полученный от сервера
-        private Question? _currentQuestion = null;
+        // Общая игровая сессия
+        private readonly GameSessionService _session;
 
-        // Состояние текущего раунда
-        private bool _isRoundActive = false;
+        // Таймер для обновления интерфейса
+        private readonly DispatcherTimer _timer;
+
+        // Текущий вопрос
+        private Question? _currentQuestion;
+
+        // Расчётное время окончания раунда
+        private DateTimeOffset? _roundEndTime;
+
+        // Активна ли страница
+        private bool _isPageActive;
+
+        // Защита от повторной навигации
+        private bool _isNavigating;
+
+        // Цвета вариантов ответа
+        private static readonly string[] AnswerColors =
+        {
+            "#922E43",
+            "#075CA3",
+            "#8C6819",
+            "#216B50"
+        };
+
+        // Символы вариантов ответа
+        private static readonly string[] AnswerSymbols =
+        {
+            "▲",
+            "◆",
+            "●",
+            "■"
+        };
 
         public GamePage()
         {
             InitializeComponent();
+
+            _session = App.GameSession;
+
+            // Обновляем отображение таймера
+            // каждые 200 миллисекунд
+            _timer = new DispatcherTimer
+            {
+                Interval =
+                    TimeSpan.FromMilliseconds(200)
+            };
+
+            _timer.Tick += Timer_Tick;
         }
 
-        // Отображение нового вопроса от сервера
+        // Загрузка страницы
+        private void Page_Loaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_isPageActive)
+            {
+                return;
+            }
+
+            _isPageActive = true;
+            _isNavigating = false;
+
+            SubscribeToEvents();
+
+            UpdateConnectionStatus(
+                _session.ConnectionStatus);
+
+            if (!_session.HasRoom)
+            {
+                ShowError(
+                    "Игровая комната отсутствует.");
+
+                return;
+            }
+
+            // Проверяем, не завершился ли раунд
+            // во время перехода между страницами
+            if (_session.State ==
+                    GameSessionState.RoundFinished &&
+                _session.CurrentQuestion != null &&
+                _session.CurrentRoundResult != null)
+            {
+                _currentQuestion =
+                    _session.CurrentQuestion;
+
+                OnRoundResultReceived(
+                    _session.CurrentRoundResult);
+
+                return;
+            }
+
+            // Отображаем сохранённый вопрос
+            if (_session.CurrentQuestion != null)
+            {
+                SetQuestion(
+                    _session.CurrentQuestion);
+            }
+            else
+            {
+                RoundStatusText.Text =
+                    "Ожидание вопроса от сервера...";
+            }
+        }
+
+        // Выгрузка страницы
+        private void Page_Unloaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            _isPageActive = false;
+
+            _timer.Stop();
+
+            UnsubscribeFromEvents();
+
+            // WebSocket не закрываем.
+            // Соединение нужно следующим страницам.
+        }
+
+        // Подписка на события
+        private void SubscribeToEvents()
+        {
+            _session.QuestionReceived +=
+                OnQuestionReceived;
+
+            _session.RoundResultReceived +=
+                OnRoundResultReceived;
+
+            _session.ConnectionStateChanged +=
+                OnConnectionStateChanged;
+
+            _session.ErrorOccurred +=
+                OnErrorOccurred;
+        }
+
+        // Отписка от событий
+        private void UnsubscribeFromEvents()
+        {
+            _session.QuestionReceived -=
+                OnQuestionReceived;
+
+            _session.RoundResultReceived -=
+                OnRoundResultReceived;
+
+            _session.ConnectionStateChanged -=
+                OnConnectionStateChanged;
+
+            _session.ErrorOccurred -=
+                OnErrorOccurred;
+        }
+
+        // Получение вопроса от сервера
+        private void OnQuestionReceived(
+            Question question)
+        {
+            if (!_isPageActive || _isNavigating)
+            {
+                return;
+            }
+
+            SetQuestion(question);
+        }
+
+        // Отображение вопроса
         public void SetQuestion(Question question)
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.Invoke(() => SetQuestion(question));
-                return;
-            }
-
-            if (question == null)
-            {
-                return;
-            }
-
-            // Проверка полученных данных
-            if (question.Options == null ||
-                question.Options.Count != 4 ||
-                question.Options.Exists(option => option == null) ||
-                question.TotalQuestions <= 0 ||
-                question.QuestionNumber <= 0 ||
-                question.QuestionNumber > question.TotalQuestions ||
-                question.TimeLimitSeconds <= 0)
-            {
-                RoundStatusText.Text =
-                    "Получены некорректные данные вопроса";
+                Dispatcher.InvokeAsync(
+                    () => SetQuestion(question));
 
                 return;
             }
+
+            _timer.Stop();
 
             _currentQuestion = question;
-            _isRoundActive = true;
 
-            // Отображаем номер вопроса
+            HideError();
+
+            // Проверяем полученные данные
+            if (question.TimeLimitSeconds <= 0 ||
+                question.TotalQuestions <= 0 ||
+                question.QuestionNumber <= 0 ||
+                question.QuestionNumber >
+                    question.TotalQuestions ||
+                question.Options == null ||
+                question.Options.Count != 4)
+            {
+                QuestionText.Text =
+                    "Получены некорректные данные вопроса.";
+
+                AnswersItemsControl.ItemsSource = null;
+
+                TimerText.Text = "—";
+
+                TimerProgressBar.Value = 0;
+
+                GameProgressBar.Value = 0;
+
+                QuestionNumberText.Text =
+                    "Вопрос — из —";
+
+                AnsweredPlayersText.Text = "— / —";
+
+                RoundStatusText.Text =
+                    "Ожидание корректных данных.";
+
+                ShowError(
+                    "Проверьте формат вопроса, " +
+                    "полученного от сервера.");
+
+                return;
+            }
+
+            // Номер вопроса
             QuestionNumberText.Text =
-                $"ВОПРОС {question.QuestionNumber} " +
-                $"ИЗ {question.TotalQuestions}";
+                $"Вопрос {question.QuestionNumber} " +
+                $"из {question.TotalQuestions}";
 
-            // Обновляем общий прогресс викторины
-            QuestionProgressBar.Value =
-                (double)question.QuestionNumber /
-                question.TotalQuestions * 100;
+            // Общий прогресс игры
+            GameProgressBar.Maximum =
+                question.TotalQuestions;
 
-            // Отображаем текст вопроса
+            GameProgressBar.Value =
+                question.QuestionNumber;
+
+            // Текст вопроса
             QuestionText.Text = question.Text;
 
-            // Отображаем варианты ответа
-            AnswerAText.Text = question.Options[0].Text;
-            AnswerBText.Text = question.Options[1].Text;
-            AnswerCText.Text = question.Options[2].Text;
-            AnswerDText.Text = question.Options[3].Text;
+            // Формируем карточки ответов
+            DisplayAnswers(question);
 
-            // Отображаем начальное время от сервера
-            SetRemainingTime(
-                question.Id,
-                question.TimeLimitSeconds);
+            // Сбрасываем статистику ответов
+            AnsweredPlayersText.Text = "— / —";
 
-            // Ожидаем статистику нового раунда
-            AnswerCountText.Text = "— / —";
-            AnswerProgressBar.Value = 0;
+            // Настраиваем визуальный таймер
+            TimerProgressBar.Maximum =
+                question.TimeLimitSeconds;
 
-            AnswerStatusText.Text =
-                "Ожидание данных об ответах";
+            TimerProgressBar.Foreground =
+                CreateBrush("#FFDB58");
+
+            TimerText.Foreground =
+                CreateBrush("#FFDB58");
+
+            // Используем время получения вопроса,
+            // а не время открытия страницы
+            DateTimeOffset receivedAt =
+                _session.QuestionReceivedAt ??
+                DateTimeOffset.UtcNow;
+
+            _roundEndTime =
+                receivedAt.AddSeconds(
+                    question.TimeLimitSeconds);
 
             RoundStatusText.Text =
-                "Раунд в процессе";
+                "Ожидание ответов участников...";
+
+            UpdateTimer();
+
+            // Таймер запускается только
+            // на активной странице
+            if (_isPageActive &&
+                _roundEndTime.Value >
+                    DateTimeOffset.UtcNow &&
+                _session.ConnectionStatus ==
+                    ConnectionState.Connected &&
+                !_session.RequiresSynchronization)
+            {
+                _timer.Start();
+            }
+        }
+
+        // Формирование карточек ответов
+        private void DisplayAnswers(
+            Question question)
+        {
+            var answers =
+                new List<AnswerDisplayItem>();
+
+            for (int i = 0;
+                 i < question.Options.Count;
+                 i++)
+            {
+                AnswerOption option =
+                    question.Options[i];
+
+                answers.Add(
+                    new AnswerDisplayItem
+                    {
+                        Id = option.Id,
+
+                        Text = option.Text,
+
+                        Symbol = AnswerSymbols[
+                            i % AnswerSymbols.Length],
+
+                        Background = CreateBrush(
+                            AnswerColors[
+                                i % AnswerColors.Length])
+                    });
+            }
+
+            AnswersItemsControl.ItemsSource =
+                answers;
+        }
+
+        // Событие таймера
+        private void Timer_Tick(
+            object? sender,
+            EventArgs e)
+        {
+            UpdateTimer();
         }
 
         // Обновление оставшегося времени
-        public void SetRemainingTime(
-            int questionId,
-            int remainingSeconds)
+        private void UpdateTimer()
         {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(() =>
-                    SetRemainingTime(
-                        questionId,
-                        remainingSeconds));
-
-                return;
-            }
-
             if (_currentQuestion == null ||
-                !_isRoundActive ||
-                _currentQuestion.Id != questionId)
+                !_roundEndTime.HasValue)
             {
                 return;
             }
 
-            // Ограничиваем значение для отображения
-            int seconds = Math.Max(
-                0,
+            // При потере соединения точное
+            // состояние раунда неизвестно
+            if (_session.ConnectionStatus !=
+                    ConnectionState.Connected ||
+                _session.RequiresSynchronization)
+            {
+                _timer.Stop();
+
+                TimerText.Text = "—";
+
+                TimerProgressBar.Value = 0;
+
+                RoundStatusText.Text =
+                    "Ожидание синхронизации с сервером...";
+
+                return;
+            }
+
+            double remainingSeconds =
+                (_roundEndTime.Value -
+                 DateTimeOffset.UtcNow)
+                .TotalSeconds;
+
+            remainingSeconds =
+                Math.Max(0, remainingSeconds);
+
+            remainingSeconds =
                 Math.Min(
                     remainingSeconds,
-                    _currentQuestion.TimeLimitSeconds));
+                    _currentQuestion.TimeLimitSeconds);
 
-            TimeSpan time =
-                TimeSpan.FromSeconds(seconds);
+            int displaySeconds =
+                (int)Math.Ceiling(
+                    remainingSeconds);
 
             TimerText.Text =
-                time.ToString(@"mm\:ss");
+                displaySeconds.ToString();
 
-            // Обновляем прогресс таймера
             TimerProgressBar.Value =
-                (double)seconds /
-                _currentQuestion.TimeLimitSeconds * 100;
+                remainingSeconds;
 
-            // Меняем цвет таймера при окончании времени
-            if (seconds <= 5)
+            // Последние 5 секунд
+            if (remainingSeconds <= 5)
             {
-                TimerText.Foreground = Brushes.IndianRed;
-                TimerProgressBar.Foreground = Brushes.IndianRed;
+                TimerText.Foreground =
+                    CreateBrush("#FF7676");
+
+                TimerProgressBar.Foreground =
+                    CreateBrush("#FF7676");
             }
             else
             {
-                SolidColorBrush goldBrush =
-                    new SolidColorBrush(
-                        Color.FromRgb(255, 219, 88));
+                TimerText.Foreground =
+                    CreateBrush("#FFDB58");
 
-                TimerText.Foreground = goldBrush;
-                TimerProgressBar.Foreground = goldBrush;
+                TimerProgressBar.Foreground =
+                    CreateBrush("#FFDB58");
             }
 
-            if (seconds == 0)
+            // Локальное время закончилось
+            if (remainingSeconds <= 0)
             {
+                _timer.Stop();
+
                 RoundStatusText.Text =
-                    "Время истекло. Ожидание результатов...";
+                    "Ожидание результатов от сервера...";
+
+                // Здесь НЕ завершаем раунд.
+                // Ждём событие round_result.
             }
         }
 
-        // Обновление статистики ответов от сервера
-        public void SetAnswerStatistics(
-            int questionId,
-            int answeredCount,
-            int totalPlayers)
+        // Получение результатов раунда
+        private void OnRoundResultReceived(
+            RoundResult result)
         {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(() =>
-                    SetAnswerStatistics(
-                        questionId,
-                        answeredCount,
-                        totalPlayers));
-
-                return;
-            }
-
-            if (_currentQuestion == null ||
-                !_isRoundActive ||
-                _currentQuestion.Id != questionId)
+            if (!_isPageActive ||
+                _isNavigating)
             {
                 return;
             }
 
-            if (totalPlayers < 0 ||
-                answeredCount < 0 ||
-                answeredCount > totalPlayers)
+            Question? question =
+                _session.CurrentQuestion ??
+                _currentQuestion;
+
+            if (question == null)
             {
+                ShowError(
+                    "Не удалось определить " +
+                    "текущий вопрос.");
+
                 return;
             }
 
-            AnswerCountText.Text =
-                $"{answeredCount} / {totalPlayers}";
+            _timer.Stop();
 
-            if (totalPlayers > 0)
-            {
-                AnswerProgressBar.Value =
-                    (double)answeredCount /
-                    totalPlayers * 100;
-            }
-            else
-            {
-                AnswerProgressBar.Value = 0;
-            }
+            TimerText.Text = "0";
 
-            if (totalPlayers == 0)
-            {
-                AnswerStatusText.Text =
-                    "Нет участников";
-            }
-            else if (answeredCount == totalPlayers)
-            {
-                AnswerStatusText.Text =
-                    "Все участники ответили";
-            }
-            else
-            {
-                AnswerStatusText.Text =
-                    "Ожидание ответов участников...";
-            }
-        }
-
-        // Завершение раунда по сообщению сервера
-        public void SetRoundFinished()
-        {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(SetRoundFinished);
-                return;
-            }
-
-            if (_currentQuestion == null)
-            {
-                return;
-            }
-
-            _isRoundActive = false;
-
-            TimerText.Text = "00:00";
             TimerProgressBar.Value = 0;
 
             RoundStatusText.Text =
-                "Раунд завершён. Получены результаты.";
+                "Результаты раунда получены.";
 
-            // TODO: Переход на RoundResultPage
-            // после получения и обработки round_result.
-        }
-
-        // Обновление состояния подключения
-        public void SetConnectionStatus(bool isConnected)
-        {
-            if (!Dispatcher.CheckAccess())
+            if (NavigationService == null)
             {
-                Dispatcher.Invoke(() =>
-                    SetConnectionStatus(isConnected));
+                ShowError(
+                    "Не удалось открыть " +
+                    "страницу результатов.");
 
                 return;
             }
 
-            if (isConnected)
+            try
             {
-                ConnectionIndicator.Fill =
-                    Brushes.LightGreen;
+                _isNavigating = true;
 
-                StatusText.Text =
-                    "Подключение к серверу установлено";
+                var resultPage =
+                    new RoundResultPage();
+
+                resultPage.SetRoundResult(
+                    question,
+                    result);
+
+                NavigationService.Navigate(
+                    resultPage);
+            }
+            catch (Exception ex)
+            {
+                _isNavigating = false;
+
+                ShowError(
+                    "Ошибка перехода к результатам: " +
+                    ex.Message);
+            }
+        }
+
+        // Обновление статистики ответов
+        public void SetAnsweredPlayers(
+            int answered,
+            int total)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.InvokeAsync(
+                    () => SetAnsweredPlayers(
+                        answered,
+                        total));
+
+                return;
+            }
+
+            if (answered < 0 ||
+                total < 0 ||
+                answered > total)
+            {
+                return;
+            }
+
+            AnsweredPlayersText.Text =
+                $"{answered} / {total}";
+        }
+
+        // Изменение состояния подключения
+        private void OnConnectionStateChanged(
+            ConnectionState state)
+        {
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            UpdateConnectionStatus(state);
+
+            if (state != ConnectionState.Connected ||
+                _session.RequiresSynchronization)
+            {
+                _timer.Stop();
+
+                TimerText.Text = "—";
+
+                TimerProgressBar.Value = 0;
+
+                RoundStatusText.Text =
+                    "Ожидание синхронизации с сервером...";
+
+                if (_session.RequiresSynchronization)
+                {
+                    ShowError(
+                        "Необходимо восстановить " +
+                        "состояние игрового раунда.");
+                }
             }
             else
             {
-                ConnectionIndicator.Fill =
-                    Brushes.IndianRed;
+                HideError();
 
-                StatusText.Text =
-                    "Нет подключения к серверу";
+                UpdateTimer();
 
-                // Не показываем устаревшее время
-                TimerText.Text = "--:--";
-                TimerProgressBar.Value = 0;
+                if (_roundEndTime.HasValue &&
+                    _roundEndTime.Value >
+                        DateTimeOffset.UtcNow)
+                {
+                    _timer.Start();
+
+                    RoundStatusText.Text =
+                        "Ожидание ответов участников...";
+                }
             }
+        }
+
+        // Отображение состояния сети
+        private void UpdateConnectionStatus(
+            ConnectionState state)
+        {
+            string message;
+            string color;
+
+            switch (state)
+            {
+                case ConnectionState.Connected:
+
+                    message =
+                        "Соединение установлено";
+
+                    color = "#60D394";
+
+                    break;
+
+                case ConnectionState.Connecting:
+
+                    message =
+                        "Подключение к серверу...";
+
+                    color = "#78B5FF";
+
+                    break;
+
+                case ConnectionState.Reconnecting:
+
+                    message =
+                        "Восстановление соединения...";
+
+                    color = "#FFDB58";
+
+                    break;
+
+                case ConnectionState.Failed:
+
+                    message =
+                        "Сервер недоступен";
+
+                    color = "#FF7676";
+
+                    break;
+
+                default:
+
+                    message =
+                        "Нет подключения";
+
+                    color = "#8D9CB5";
+
+                    break;
+            }
+
+            ConnectionStatusText.Text = message;
+
+            ConnectionStatusText.Foreground =
+                CreateBrush(color);
+
+            ConnectionIndicator.Fill =
+                CreateBrush(color);
+        }
+
+        // Получение сетевой ошибки
+        private void OnErrorOccurred(
+            string message)
+        {
+            if (_isPageActive)
+            {
+                ShowError(message);
+            }
+        }
+
+        // Отображение ошибки
+        private void ShowError(string message)
+        {
+            ErrorText.Text = message;
+
+            ErrorPanel.Visibility =
+                Visibility.Visible;
+        }
+
+        // Скрытие ошибки
+        private void HideError()
+        {
+            ErrorText.Text = string.Empty;
+
+            ErrorPanel.Visibility =
+                Visibility.Collapsed;
+        }
+
+        // Создание кисти из HEX-цвета
+        private static SolidColorBrush CreateBrush(
+            string color)
+        {
+            return new SolidColorBrush(
+                (Color)ColorConverter
+                    .ConvertFromString(color));
+        }
+
+        // Вспомогательная модель
+        // для отображения карточки ответа
+        public class AnswerDisplayItem
+        {
+            public int Id { get; set; }
+
+            public string Text { get; set; }
+                = string.Empty;
+
+            public string Symbol { get; set; }
+                = string.Empty;
+
+            public Brush Background { get; set; }
+                = Brushes.Transparent;
         }
     }
 }
