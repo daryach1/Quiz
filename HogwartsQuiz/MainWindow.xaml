@@ -49,7 +49,9 @@
         
         <!--Нижняя панель-->
         <Border Grid.Row="2"
-                Background="#99060D35">
+                Background="#99060D35"
+                BorderBrush="#3265AC"
+                BorderThickness="0,1,0,0">
             <TextBlock Text="Hogwarts Quiz • Интерактивная викторина"
                        FontSize="13"
                        Foreground="#B5C9ED"
