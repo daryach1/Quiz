@@ -51,8 +51,6 @@ namespace HogwartsQuiz.Pages
         // Обновление карточки параметров
         private void UpdateSettings()
         {
-            // Проверяем, завершена ли инициализация
-            // элементов страницы
             if (QuestionCountComboBox == null ||
                 AnswerTimeComboBox == null ||
                 QuestionCountText == null ||

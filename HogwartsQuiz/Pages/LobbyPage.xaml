@@ -1,14 +1,360 @@
 ﻿<Page x:Class="HogwartsQuiz.Pages.LobbyPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-      xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-      xmlns:local="clr-namespace:HogwartsQuiz.Pages"
-      mc:Ignorable="d" 
-      d:DesignHeight="450" d:DesignWidth="800"
-      Title="LobbyPage">
+      Background="Transparent"
+      xmlns:converters="clr-namespace:HogwartsQuiz.Converters">
 
-    <Grid>
-        
+    <Page.Resources>
+
+        <converters:IndexConverter x:Key="IndexConverter"/>
+
+        <!-- Стиль строки списка игроков -->
+        <Style x:Key="PlayerItemStyle"
+               TargetType="ListBoxItem">
+
+            <Setter Property="HorizontalContentAlignment"
+                    Value="Stretch"/>
+
+            <Setter Property="Padding" Value="0"/>
+
+            <Setter Property="Focusable" Value="False"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+
+                        <ContentPresenter/>
+
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+
+        </Style>
+
+    </Page.Resources>
+
+    <Grid Margin="40,20"
+          MaxWidth="900">
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Заголовок страницы -->
+
+        <StackPanel Grid.Row="0"
+                    Margin="0,0,0,20">
+
+            <TextBlock Text="ЛОББИ ОЖИДАНИЯ"
+                       Style="{StaticResource TitleStyle}"
+                       FontSize="36"/>
+
+            <TextBlock Text="Пригласите игроков в викторину"
+                       Style="{StaticResource SubtitleStyle}"
+                       Margin="0,5,0,0"/>
+
+        </StackPanel>
+
+        <!-- Карточка PIN-кода -->
+
+        <Border Grid.Row="1"
+                Background="#102F70"
+                BorderBrush="#3265AC"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="15"
+                Margin="0,0,0,20">
+
+            <StackPanel HorizontalAlignment="Center">
+
+                <TextBlock Text="PIN-КОД КОМНАТЫ"
+                           Foreground="#FFDB58"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+
+                <TextBlock x:Name="RoomPinText"
+                           Text="— — — — — —"
+                           FontSize="46"
+                           FontWeight="Bold"
+                           Foreground="#FFDB58"
+                           HorizontalAlignment="Center"
+                           Margin="0,5,0,5"/>
+
+                <Button x:Name="CopyPinButton"
+                        Content="КОПИРОВАТЬ PIN"
+                        Width="220"
+                        Height="40"
+                        IsEnabled="False"
+                        Click="CopyPin_Click"/>
+
+                <TextBlock Text="Сообщите этот код участникам"
+                           Foreground="#B5C9ED"
+                           FontSize="16"
+                           HorizontalAlignment="Center"
+                           Margin="0,8,0,0"/>
+
+            </StackPanel>
+
+        </Border>
+
+        <!-- Заголовок списка игроков -->
+
+        <Grid Grid.Row="2"
+              Margin="0,0,0,10">
+
+            <TextBlock Text="Подключённые игроки"
+                       Foreground="#FFDB58"
+                       FontSize="22"
+                       FontWeight="Bold"
+                       VerticalAlignment="Center"/>
+
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+
+                <TextBlock Text="Участников: "
+                           Foreground="#B5C9ED"
+                           FontSize="18"/>
+
+                <TextBlock x:Name="PlayerCountText"
+                           Text="0"
+                           Foreground="#FFDB58"
+                           FontSize="20"
+                           FontWeight="Bold"/>
+
+            </StackPanel>
+
+        </Grid>
+
+        <!-- Список подключённых игроков -->
+
+        <Border Grid.Row="3"
+                Background="#102F70"
+                BorderBrush="#3265AC"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="12"
+                Margin="0,0,0,20">
+
+            <Grid>
+
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="40"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Заголовки столбцов -->
+
+                <Border Grid.Row="0"
+                        Background="#1055A5"
+                        CornerRadius="6"
+                        Padding="12,0">
+
+                    <Grid>
+
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="50"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="№"
+                                   Foreground="#FFDB58"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="Никнейм"
+                                   Foreground="#FFDB58"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Column="2"
+                                   Text="Факультет"
+                                   Foreground="#FFDB58"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+
+                    </Grid>
+
+                </Border>
+
+                <!-- Данные игроков -->
+
+                <ListBox x:Name="PlayersListBox"
+                         Grid.Row="1"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         AlternationCount="1000000"
+                         ItemContainerStyle="{StaticResource PlayerItemStyle}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto">
+
+                    <ListBox.ItemTemplate>
+
+                        <DataTemplate>
+
+                            <Border BorderBrush="#3265AC"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="12,10">
+
+                                <Grid>
+
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="50"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0"
+                                               Foreground="#B5C9ED"
+                                               FontSize="16"
+                                               VerticalAlignment="Center">
+
+                                        <TextBlock.Text>
+                                            <Binding
+                                                Path="(ItemsControl.AlternationIndex)"
+                                                RelativeSource="{RelativeSource AncestorType=ListBoxItem}"
+                                                Converter="{StaticResource IndexConverter}"/>
+                                        </TextBlock.Text>
+
+                                    </TextBlock>
+
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Nickname}"
+                                               Foreground="#F1F5FF"
+                                               FontSize="17"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding HouseName}"
+                                               FontSize="17"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center">
+
+                                        <TextBlock.Style>
+
+                                            <Style TargetType="TextBlock">
+
+                                                <Setter Property="Foreground"
+                                                        Value="#F1F5FF"/>
+
+                                                <Style.Triggers>
+
+                                                    <DataTrigger Binding="{Binding House}"
+                                                                 Value="Gryffindor">
+                                                        <Setter Property="Foreground"
+                                                                Value="#FF7676"/>
+                                                    </DataTrigger>
+
+                                                    <DataTrigger Binding="{Binding House}"
+                                                                 Value="Slytherin">
+                                                        <Setter Property="Foreground"
+                                                                Value="#60D394"/>
+                                                    </DataTrigger>
+
+                                                    <DataTrigger Binding="{Binding House}"
+                                                                 Value="Ravenclaw">
+                                                        <Setter Property="Foreground"
+                                                                Value="#78B5FF"/>
+                                                    </DataTrigger>
+
+                                                    <DataTrigger Binding="{Binding House}"
+                                                                 Value="Hufflepuff">
+                                                        <Setter Property="Foreground"
+                                                                Value="#FFDB58"/>
+                                                    </DataTrigger>
+
+                                                </Style.Triggers>
+
+                                            </Style>
+
+                                        </TextBlock.Style>
+
+                                    </TextBlock>
+
+                                </Grid>
+
+                            </Border>
+
+                        </DataTemplate>
+
+                    </ListBox.ItemTemplate>
+
+                </ListBox>
+
+                <!-- Сообщение при отсутствии игроков -->
+
+                <TextBlock x:Name="EmptyPlayersText"
+                           Grid.Row="1"
+                           Text="Ожидание подключения игроков..."
+                           Foreground="#B5C9ED"
+                           FontSize="18"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+
+            </Grid>
+
+        </Border>
+
+        <!-- Кнопки управления -->
+
+        <Grid Grid.Row="4">
+
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="15"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Button x:Name="StartGameButton"
+                    Grid.Column="0"
+                    Content="НАЧАТЬ ВИКТОРИНУ"
+                    Style="{StaticResource GoldButton}"
+                    Height="55"
+                    IsEnabled="False"
+                    Click="StartGame_Click"/>
+
+            <Button Grid.Column="2"
+                    Content="ЗАКРЫТЬ КОМНАТУ"
+                    Height="55"
+                    Click="CloseRoom_Click"/>
+
+        </Grid>
+
+        <!-- Состояние подключения -->
+
+        <StackPanel Grid.Row="5"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Center"
+                    Margin="0,15,0,0">
+
+            <Ellipse x:Name="ConnectionIndicator"
+                     Width="10"
+                     Height="10"
+                     Fill="#8D9CB5"
+                     VerticalAlignment="Center"
+                     Margin="0,0,8,0"/>
+
+            <TextBlock x:Name="StatusText"
+                       Text="Сервер пока не подключён"
+                       Foreground="#B5C9ED"
+                       FontSize="16"/>
+
+        </StackPanel>
+
     </Grid>
+
 </Page>

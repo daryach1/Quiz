@@ -10,7 +10,7 @@ namespace HogwartsQuiz
         {
             InitializeComponent();
 
-            MainFrame.Navigate(new MainPage());
+            MainFrame.Navigate(new LobbyPage());
         }
 
         public static void Navigate(Page page)
