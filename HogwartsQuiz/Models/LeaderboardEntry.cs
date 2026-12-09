@@ -1,49 +1,44 @@
-﻿using System.Runtime.Serialization;
+﻿
+using System.Text.Json.Serialization;
 
 namespace HogwartsQuiz.Models
 {
-    [DataContract]
     public class LeaderboardEntry
     {
-        // Место участника в рейтинге
-        [DataMember(Name = "rank")]
+        [JsonPropertyName("rank")]
         public int Rank { get; set; }
 
-        // Никнейм участника
-        [DataMember(Name = "nickname")]
-        public string Nickname { get; set; } = string.Empty;
+        [JsonPropertyName("nickname")]
+        public string Nickname { get; set; }
+            = string.Empty;
 
-        // Факультет участника
-        [DataMember(Name = "house")]
-        public string House { get; set; } = string.Empty;
+        [JsonPropertyName("house")]
+        public string House { get; set; }
+            = string.Empty;
 
-        // Общее количество набранных баллов
-        [DataMember(Name = "score")]
+        [JsonPropertyName("score")]
         public int Score { get; set; }
 
-        // Название факультета на русском языке
-        public string HouseName
-        {
-            get
+        // Название факультета для интерфейса
+        [JsonIgnore]
+        public string HouseDisplayName =>
+            House?.ToLowerInvariant() switch
             {
-                switch (House)
-                {
-                    case "Gryffindor":
-                        return "Гриффиндор";
+                "gryffindor" => "Гриффиндор",
+                "slytherin" => "Слизерин",
+                "ravenclaw" => "Когтевран",
+                "hufflepuff" => "Пуффендуй",
+                _ => House ?? "—"
+            };
 
-                    case "Slytherin":
-                        return "Слизерин";
-
-                    case "Ravenclaw":
-                        return "Когтевран";
-
-                    case "Hufflepuff":
-                        return "Пуффендуй";
-
-                    default:
-                        return House;
-                }
-            }
-        }
+        // Цвет призового места
+        [JsonIgnore]
+        public string RankColor => Rank switch
+        {
+            1 => "#FFDB58",
+            2 => "#C0C9D8",
+            3 => "#CD9568",
+            _ => "#FFFFFF"
+        };
     }
 }

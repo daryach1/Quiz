@@ -1,14 +1,15 @@
-﻿using System;
+﻿using HogwartsQuiz.Configuration;
+using HogwartsQuiz.Models;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.Serialization;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using HogwartsQuiz.Configuration;
-using HogwartsQuiz.Models;
 
 namespace HogwartsQuiz.Services
 {
@@ -206,6 +207,17 @@ namespace HogwartsQuiz.Services
                    pin.All(symbol =>
                        symbol >= '0' && symbol <= '9');
         }
+
+
+        public Task<List<LeaderboardEntry>>
+        GetFinalLeaderboardAsync(string pin,
+            CancellationToken cancellationToken = default)
+        {
+            return GetLeaderboardAsync(
+                pin,
+                cancellationToken);
+        }
+
     }
 }
 

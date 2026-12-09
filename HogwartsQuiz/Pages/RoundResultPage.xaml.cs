@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -63,7 +62,13 @@ namespace HogwartsQuiz.Pages
 
                 return;
             }
+            // Проверяем, не завершилась ли уже игра
+            if (_session.State == GameSessionState.GameFinished)
+            {
+                NavigateToFinalResults();
 
+                return;
+            }
             // Проверяем, не поступил ли новый вопрос
             // во время перехода между страницами
             if (_session.State ==
@@ -359,27 +364,44 @@ namespace HogwartsQuiz.Pages
         }
 
         // Нажатие кнопки следующего вопроса
+
         private void NextQuestion_Click(
             object sender,
             RoutedEventArgs e)
         {
             if (_currentQuestion == null ||
                 _currentResult == null ||
-                !_session.CanSendCommands ||
-                _isNavigating)
+                _isNavigating ||
+                !_session.HasRoom ||
+                _session.State != GameSessionState.RoundFinished)
             {
                 return;
             }
 
-            // Отправку команды подключим после
-            // согласования протокола с Backend.
+            bool isLastQuestion =
+                _currentQuestion.TotalQuestions > 0 &&
+                _currentQuestion.QuestionNumber ==
+                    _currentQuestion.TotalQuestions;
 
+            // Если это последний вопрос,
+            // открываем итоговые результаты
+            if (isLastQuestion)
+            {
+                NavigateToFinalResults();
+
+                return;
+            }
+
+            // Для остальных вопросов ожидаем
+            // согласования команды управления
             StatusText.Text =
-                "Команда управления раундом " +
+                "Команда следующего вопроса " +
                 "ещё не подключена.";
         }
 
+
         // Изменение состояния игровой сессии
+
         private void OnSessionStateChanged(
             GameSessionState state)
         {
@@ -396,15 +418,18 @@ namespace HogwartsQuiz.Pages
                 return;
             }
 
+            // Если викторина завершена,
+            // открываем страницу итоговых результатов
             if (state == GameSessionState.GameFinished)
             {
-                StatusText.Text =
-                    "Викторина завершена. " +
-                    "Ожидание итоговых результатов.";
+                NavigateToFinalResults();
+
+                return;
             }
 
             UpdateButtons();
         }
+
 
         // Изменение состояния подключения
         private void OnConnectionStateChanged(
@@ -515,23 +540,34 @@ namespace HogwartsQuiz.Pages
                     : "СЛЕДУЮЩИЙ ВОПРОС";
 
             NextQuestionButton.IsEnabled =
-                RoundControlApiReady &&
                 hasResults &&
                 !_isNavigating &&
-                _session.CanSendCommands &&
-                _session.State ==
-                    GameSessionState.RoundFinished;
+                _session.HasRoom &&
+                _session.State == GameSessionState.RoundFinished &&
+                (
+                    isLastQuestion ||
+                    (
+                        RoundControlApiReady && _session.CanSendCommands
+                    )
+                );
 
             if (!hasResults)
             {
                 return;
             }
 
-            if (_session.State ==
-                GameSessionState.GameFinished)
+            if (_session.State == GameSessionState.GameFinished)
             {
                 StatusText.Text =
                     "Викторина завершена.";
+
+                return;
+            }
+
+            if (isLastQuestion && _session.State == GameSessionState.RoundFinished)
+            {
+                StatusText.Text =
+                    "Можно запросить итоговые результаты.";
 
                 return;
             }
@@ -609,5 +645,43 @@ namespace HogwartsQuiz.Pages
 
             public int Score { get; set; }
         }
+
+
+        private void NavigateToFinalResults()
+        {
+            if (!_isPageActive ||
+                _isNavigating ||
+                NavigationService == null)
+            {
+                return;
+            }
+
+            _isNavigating = true;
+
+            UpdateButtons();
+
+            try
+            {
+                var finalPage = new FinalResultPage();
+
+                if (!NavigationService.Navigate(finalPage))
+                {
+                    _isNavigating = false;
+
+                    UpdateButtons();
+                }
+            }
+            catch (Exception ex)
+            {
+                _isNavigating = false;
+
+                ShowError(
+                    "Ошибка перехода к результатам: " +
+                    ex.Message);
+
+                UpdateButtons();
+            }
+        }
+
     }
 }

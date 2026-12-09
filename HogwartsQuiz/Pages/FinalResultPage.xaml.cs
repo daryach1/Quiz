@@ -1,290 +1,330 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using HogwartsQuiz.Models;
+using HogwartsQuiz.Services;
 
 namespace HogwartsQuiz.Pages
 {
     public partial class FinalResultPage : Page
     {
-        // Коллекция итогового рейтинга
-        private readonly ObservableCollection<LeaderboardEntry>
-            _leaderboard = new ObservableCollection<LeaderboardEntry>();
+        private readonly GameSessionService _session;
 
-        // Получены ли итоговые результаты
-        private bool _hasResults = false;
+        private CancellationTokenSource? _loadingCts;
 
-        // Событие выхода в главное меню
-        public event EventHandler? MainMenuRequested;
+        private bool _isLoading;
 
+        private bool _isPageActive;
+
+        // Конструктор для дизайнера Visual Studio
         public FinalResultPage()
         {
             InitializeComponent();
 
-            // Привязываем коллекцию к таблице
-            FinalLeaderboard.ItemsSource = _leaderboard;
-
-            // Начальное состояние страницы
-            UpdateInterface();
+            _session = App.GameSession;
         }
-
-        // Отображение итоговых результатов от сервера
-        public void SetFinalResults(
-            IEnumerable<LeaderboardEntry> leaderboard)
+        // Загрузка страницы
+        private async void Page_Loaded(
+            object sender,
+            RoutedEventArgs e)
         {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(() =>
-                    SetFinalResults(leaderboard));
-
+            if (_isPageActive)
                 return;
-            }
 
-            // Проверяем наличие данных
-            if (leaderboard == null)
-            {
-                SetError(
-                    "Сервер не передал итоговые результаты");
+            _isPageActive = true;
 
-                return;
-            }
-
-            // Получаем список участников
-            List<LeaderboardEntry> players = leaderboard
-                .Where(player => player != null)
-                .ToList();
-
-            // Проверяем корректность мест
-            if (players.Any(player => player.Rank <= 0))
-            {
-                SetError(
-                    "Получены некорректные данные рейтинга");
-
-                return;
-            }
-
-            // Очищаем предыдущие результаты
-            _leaderboard.Clear();
-
-            // Отображаем места, полученные от сервера
-            foreach (LeaderboardEntry player in players
-                         .OrderBy(player => player.Rank))
-            {
-                _leaderboard.Add(player);
-            }
-
-            _hasResults = true;
-
-            // Обновляем пьедестал победителей
-            UpdatePodium();
-
-            // Обновляем интерфейс
-            UpdateInterface();
-
-            StatusIndicator.Fill = Brushes.LightGreen;
-
-            StatusText.Text =
-                "Итоговые результаты получены";
-
-            MainMenuButton.IsEnabled = true;
+            await LoadLeaderboardAsync();
         }
 
-        // Отображение первых трёх мест
-        private void UpdatePodium()
+        // Выгрузка страницы
+        private void Page_Unloaded(
+            object sender,
+            RoutedEventArgs e)
         {
-            // Получаем участников по местам,
-            // которые определил сервер
-            List<LeaderboardEntry> firstPlace =
-                _leaderboard
-                    .Where(player => player.Rank == 1)
-                    .ToList();
+            _isPageActive = false;
 
-            List<LeaderboardEntry> secondPlace =
-                _leaderboard
-                    .Where(player => player.Rank == 2)
-                    .ToList();
+            _loadingCts?.Cancel();
 
-            List<LeaderboardEntry> thirdPlace =
-                _leaderboard
-                    .Where(player => player.Rank == 3)
-                    .ToList();
+            _loadingCts = null;
 
-            // Первое место
-            SetWinner(
-                firstPlace,
-                FirstNameText,
-                FirstHouseText,
-                FirstScoreText);
-
-            // Второе место
-            SetWinner(
-                secondPlace,
-                SecondNameText,
-                SecondHouseText,
-                SecondScoreText);
-
-            // Третье место
-            SetWinner(
-                thirdPlace,
-                ThirdNameText,
-                ThirdHouseText,
-                ThirdScoreText);
+            _isLoading = false;
         }
 
-        // Заполнение карточки победителя
+        // Получение итогового рейтинга
+
+        private async Task LoadLeaderboardAsync()
+        {
+            if (_isLoading || !_isPageActive)
+            {
+                return;
+            }
+
+            HideError();
+
+            // Проверяем наличие игровой комнаты
+            if (!_session.HasRoom)
+            {
+                ShowError(
+                    "Отсутствуют данные игровой комнаты.");
+
+                return;
+            }
+
+            // Если итоговый рейтинг уже получен,
+            // повторный запрос не отправляем
+            if (_session.State == GameSessionState.GameFinished)
+            {
+                DisplayLeaderboard(
+                    _session.FinalLeaderboard.ToList());
+
+                StatusText.Text =
+                    "Итоговые результаты получены.";
+
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+
+            _loadingCts = cts;
+
+            SetLoading(true);
+
+            try
+            {
+                StatusText.Text =
+                    "Получение итоговых результатов...";
+
+                // Получаем рейтинг через игровую сессию
+                var leaderboard =
+                    await _session.LoadFinalLeaderboardAsync(
+                        cts.Token);
+
+                if (!_isPageActive ||
+                    cts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                DisplayLeaderboard(
+                    leaderboard.ToList());
+
+                StatusText.Text =
+                    "Итоговые результаты получены.";
+            }
+            catch (OperationCanceledException)
+                when (cts.IsCancellationRequested)
+            {
+                // Запрос отменён при закрытии страницы
+            }
+            catch (OperationCanceledException)
+            {
+                if (_isPageActive &&
+                    !cts.IsCancellationRequested)
+                {
+                    ShowError(
+                        "Превышено время ожидания сервера.");
+                }
+            }
+            catch (ApiException ex)
+            {
+                if (_isPageActive &&
+                    !cts.IsCancellationRequested)
+                {
+                    ShowError(ex.Message);
+                }
+            }
+            catch (HttpRequestException)
+            {
+                if (_isPageActive &&
+                    !cts.IsCancellationRequested)
+                {
+                    ShowError(
+                        "Не удалось подключиться к серверу.");
+                }
+            }
+            catch (JsonException)
+            {
+                if (_isPageActive &&
+                    !cts.IsCancellationRequested)
+                {
+                    ShowError(
+                        "Сервер вернул некорректные данные.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (_isPageActive &&
+                    !cts.IsCancellationRequested)
+                {
+                    ShowError(
+                        "Не удалось загрузить результаты: " +
+                        ex.Message);
+                }
+            }
+            finally
+            {
+                if (_loadingCts == cts)
+                {
+                    _loadingCts = null;
+
+                    SetLoading(false);
+                }
+
+                cts.Dispose();
+            }
+        }
+
+
+        // Отображение итогового рейтинга
+        private void DisplayLeaderboard(
+            List<LeaderboardEntry> leaderboard)
+        {
+            var sortedLeaderboard =
+                leaderboard
+                    .OrderBy(player => player.Rank)
+                    .ToList();
+
+            LeaderboardItemsControl.ItemsSource =
+                sortedLeaderboard;
+
+            PlayersCountText.Text =
+                $"Всего участников: " +
+                $"{sortedLeaderboard.Count}";
+
+            EmptyResultsText.Visibility =
+                sortedLeaderboard.Count == 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            EmptyResultsText.Text =
+                "В итоговом рейтинге нет участников.";
+
+            DisplayPodium(sortedLeaderboard);
+        }
+
+        // Отображение победителей
+        private void DisplayPodium(
+            List<LeaderboardEntry> leaderboard)
+        {
+            // Если несколько игроков заняли одно место,
+            // не выбираем победителя произвольно.
+            // Все участники остаются в общей таблице.
+
+            bool hasTiedPlaces = leaderboard
+                .Where(player =>
+                    player.Rank >= 1 &&
+                    player.Rank <= 3)
+                .GroupBy(player => player.Rank)
+                .Any(group => group.Count() > 1);
+
+            if (hasTiedPlaces)
+            {
+                PodiumPanel.Visibility =
+                    Visibility.Collapsed;
+
+                return;
+            }
+
+            var first = leaderboard
+                .FirstOrDefault(p => p.Rank == 1);
+
+            var second = leaderboard
+                .FirstOrDefault(p => p.Rank == 2);
+
+            var third = leaderboard
+                .FirstOrDefault(p => p.Rank == 3);
+
+            SetWinner(
+                FirstPlace,
+                first,
+                150,
+                "🥇");
+
+            SetWinner(
+                SecondPlace,
+                second,
+                110,
+                "🥈");
+
+            SetWinner(
+                ThirdPlace,
+                third,
+                80,
+                "🥉");
+
+            PodiumPanel.Visibility =
+                first != null ||
+                second != null ||
+                third != null
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+        }
+
+        // Настройка отдельного призового места
         private void SetWinner(
-            List<LeaderboardEntry> players,
-            TextBlock nameText,
-            TextBlock houseText,
-            TextBlock scoreText)
+            ContentControl control,
+            LeaderboardEntry? player,
+            double height,
+            string medal)
         {
-            // Если участника на данном месте нет
-            if (players.Count == 0)
+            if (player == null)
             {
-                nameText.Text = "—";
-                houseText.Text = "—";
-                scoreText.Text = "— баллов";
+                control.Content = null;
 
-                houseText.Foreground =
-                    new SolidColorBrush(
-                        Color.FromRgb(181, 201, 237));
+                control.Visibility =
+                    Visibility.Collapsed;
 
                 return;
             }
 
-            // Если сервер присвоил одинаковое место
-            // нескольким участникам
-            if (players.Count > 1)
+            control.Content = new WinnerDisplayItem
             {
-                nameText.Text = string.Join(
-                    "\n",
-                    players.Select(player => player.Nickname));
+                Rank = player.Rank,
 
-                houseText.Text = "Разделённое место";
+                Nickname = player.Nickname,
 
-                scoreText.Text = string.Join(
-                    "\n",
-                    players.Select(player =>
-                        $"{player.Nickname}: {player.Score}"));
+                House = player.HouseDisplayName,
 
-                houseText.Foreground =
-                    new SolidColorBrush(
-                        Color.FromRgb(181, 201, 237));
+                ScoreText = $"{player.Score} баллов",
 
-                return;
-            }
+                Color = player.RankColor,
 
-            LeaderboardEntry player = players[0];
+                Height = height,
 
-            nameText.Text = player.Nickname;
+                Medal = medal
+            };
 
-            houseText.Text = player.HouseName;
-
-            scoreText.Text = $"{player.Score} баллов";
-
-            // Устанавливаем цвет факультета
-            houseText.Foreground =
-                GetHouseBrush(player.House);
+            control.Visibility =
+                Visibility.Visible;
         }
 
-        // Получение цвета факультета
-        private Brush GetHouseBrush(string house)
+        // Состояние загрузки
+        private void SetLoading(bool isLoading)
         {
-            switch (house)
-            {
-                case "Gryffindor":
-                    return new SolidColorBrush(
-                        Color.FromRgb(255, 118, 118));
+            _isLoading = isLoading;
 
-                case "Slytherin":
-                    return new SolidColorBrush(
-                        Color.FromRgb(96, 211, 148));
+            LoadingProgressBar.Visibility =
+                isLoading
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
 
-                case "Ravenclaw":
-                    return new SolidColorBrush(
-                        Color.FromRgb(120, 181, 255));
-
-                case "Hufflepuff":
-                    return new SolidColorBrush(
-                        Color.FromRgb(255, 219, 88));
-
-                default:
-                    return new SolidColorBrush(
-                        Color.FromRgb(181, 201, 237));
-            }
+            RetryButton.IsEnabled =
+                !isLoading;
         }
 
-        // Обновление элементов интерфейса
-        private void UpdateInterface()
+        // Повторная загрузка результатов
+        private async void Retry_Click(
+            object sender,
+            RoutedEventArgs e)
         {
-            PlayerCountText.Text = _hasResults
-                ? _leaderboard.Count.ToString()
-                : "—";
-
-            EmptyLeaderboardText.Visibility =
-                _leaderboard.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            EmptyLeaderboardText.Text = _hasResults
-                ? "В итоговом рейтинге нет участников"
-                : "Ожидание итоговых результатов...";
-        }
-
-        // Состояние загрузки результатов
-        public void SetLoading()
-        {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(SetLoading);
-                return;
-            }
-
-            _hasResults = false;
-
-            _leaderboard.Clear();
-
-            UpdatePodium();
-
-            UpdateInterface();
-
-            StatusIndicator.Fill = Brushes.Gold;
-
-            StatusText.Text =
-                "Загрузка итоговых результатов...";
-
-            MainMenuButton.IsEnabled = false;
-        }
-
-        // Отображение ошибки получения результатов
-        public void SetError(string message)
-        {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(() => SetError(message));
-                return;
-            }
-
-            _hasResults = false;
-
-            _leaderboard.Clear();
-
-            UpdatePodium();
-
-            UpdateInterface();
-
-            EmptyLeaderboardText.Text =
-                "Не удалось получить итоговый рейтинг";
-
-            StatusIndicator.Fill = Brushes.IndianRed;
-
-            StatusText.Text = message;
-
-            MainMenuButton.IsEnabled = true;
+            await LoadLeaderboardAsync();
         }
 
         // Возвращение в главное меню
@@ -292,21 +332,66 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
-            // При интеграции с сервером обработчик
-            // события будет завершать клиентскую сессию
-            if (MainMenuRequested != null)
-            {
-                MainMenuRequested.Invoke(
-                    this,
-                    EventArgs.Empty);
+            // Завершение сетевой сессии
+            // подключим на следующем этапе.
 
-                return;
-            }
+            MessageBox.Show(
+                "Возвращение в главное меню будет " +
+                "доступно после подключения завершения " +
+                "игровой сессии.",
+                "Завершение игры",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
 
-            // Пока сервер не подключён,
-            // выполняем обычную навигацию
-            NavigationService?.Navigate(new MainPage());
+        // Отображение ошибки
+        private void ShowError(string message)
+        {
+            ErrorText.Text = message;
+
+            ErrorPanel.Visibility =
+                Visibility.Visible;
+
+            RetryButton.Visibility =
+                Visibility.Visible;
+
+            StatusText.Text =
+                "Ошибка загрузки результатов.";
+        }
+
+        // Скрытие ошибки
+        private void HideError()
+        {
+            ErrorText.Text = string.Empty;
+
+            ErrorPanel.Visibility =
+                Visibility.Collapsed;
+
+            RetryButton.Visibility =
+                Visibility.Collapsed;
+        }
+
+        // Модель отображения победителя
+        public class WinnerDisplayItem
+        {
+            public int Rank { get; set; }
+
+            public string Nickname { get; set; }
+                = string.Empty;
+
+            public string House { get; set; }
+                = string.Empty;
+
+            public string ScoreText { get; set; }
+                = string.Empty;
+
+            public string Color { get; set; }
+                = "#FFFFFF";
+
+            public double Height { get; set; }
+
+            public string Medal { get; set; }
+                = string.Empty;
         }
     }
 }
-

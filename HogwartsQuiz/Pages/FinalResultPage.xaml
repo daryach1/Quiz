@@ -1,522 +1,269 @@
 ﻿<Page x:Class="HogwartsQuiz.Pages.FinalResultPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      Background="Transparent">
+      Background="Transparent"
+      Loaded="Page_Loaded"
+      Unloaded="Page_Unloaded">
 
     <Page.Resources>
 
-        <!-- Стиль карточек победителей -->
+        <!-- Стиль карточек -->
 
-        <Style x:Key="PodiumCardStyle"
+        <Style x:Key="FinalCardStyle"
                TargetType="Border">
 
             <Setter Property="Background"
                     Value="#102F70"/>
 
+            <Setter Property="BorderBrush"
+                    Value="#3265AC"/>
+
+            <Setter Property="BorderThickness"
+                    Value="1"/>
+
             <Setter Property="CornerRadius"
                     Value="12"/>
 
-            <Setter Property="BorderThickness"
-                    Value="2"/>
-
             <Setter Property="Padding"
-                    Value="15"/>
-
-            <Setter Property="Margin"
-                    Value="6"/>
-
-            <Setter Property="VerticalAlignment"
-                    Value="Bottom"/>
-
-        </Style>
-
-        <!-- Стиль никнейма победителя -->
-
-        <Style x:Key="WinnerNameStyle"
-               TargetType="TextBlock">
-
-            <Setter Property="Foreground"
-                    Value="#F1F5FF"/>
-
-            <Setter Property="FontSize"
-                    Value="22"/>
-
-            <Setter Property="FontWeight"
-                    Value="Bold"/>
-
-            <Setter Property="TextAlignment"
-                    Value="Center"/>
-
-            <Setter Property="TextWrapping"
-                    Value="Wrap"/>
-
-            <Setter Property="Margin"
-                    Value="0,10,0,5"/>
-
-        </Style>
-
-        <!-- Стиль названия факультета -->
-
-        <Style x:Key="WinnerHouseStyle"
-               TargetType="TextBlock">
-
-            <Setter Property="Foreground"
-                    Value="#B5C9ED"/>
-
-            <Setter Property="FontSize"
-                    Value="16"/>
-
-            <Setter Property="TextAlignment"
-                    Value="Center"/>
-
-            <Setter Property="TextWrapping"
-                    Value="Wrap"/>
-
-        </Style>
-
-        <!-- Стиль количества баллов -->
-
-        <Style x:Key="WinnerScoreStyle"
-               TargetType="TextBlock">
-
-            <Setter Property="FontSize"
                     Value="20"/>
 
-            <Setter Property="FontWeight"
-                    Value="Bold"/>
-
-            <Setter Property="TextAlignment"
-                    Value="Center"/>
-
-            <Setter Property="Margin"
-                    Value="0,12,0,0"/>
-
         </Style>
 
-        <!-- Стиль заголовков таблицы -->
+        <!-- Шаблон призового места -->
 
-        <Style x:Key="FinalHeaderStyle"
-               TargetType="TextBlock">
+        <DataTemplate x:Key="WinnerTemplate">
 
-            <Setter Property="Foreground"
-                    Value="#FFDB58"/>
+            <StackPanel VerticalAlignment="Bottom">
 
-            <Setter Property="FontSize"
-                    Value="16"/>
+                <TextBlock Text="{Binding Medal}"
+                           Foreground="{Binding Color}"
+                           FontSize="42"
+                           TextAlignment="Center"/>
 
-            <Setter Property="FontWeight"
-                    Value="Bold"/>
+                <TextBlock Text="{Binding Nickname}"
+                           Foreground="White"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,8,0,0"/>
 
-            <Setter Property="VerticalAlignment"
-                    Value="Center"/>
+                <TextBlock Text="{Binding House}"
+                           Foreground="#B5C9ED"
+                           FontSize="16"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,5,0,0"/>
 
-        </Style>
+                <TextBlock Text="{Binding ScoreText}"
+                           Foreground="{Binding Color}"
+                           FontSize="24"
+                           FontWeight="Bold"
+                           TextAlignment="Center"
+                           Margin="0,8,0,12"/>
 
-        <!-- Стиль текста таблицы -->
+                <Border Background="#153A7C"
+                        BorderBrush="{Binding Color}"
+                        BorderThickness="2"
+                        CornerRadius="10,10,0,0"
+                        Height="{Binding Height}">
 
-        <Style x:Key="FinalTableTextStyle"
-               TargetType="TextBlock">
+                    <StackPanel VerticalAlignment="Center">
 
-            <Setter Property="Foreground"
-                    Value="#F1F5FF"/>
+                        <TextBlock Text="{Binding Rank}"
+                                   Foreground="{Binding Color}"
+                                   FontSize="40"
+                                   FontWeight="Bold"
+                                   TextAlignment="Center"/>
 
-            <Setter Property="FontSize"
-                    Value="18"/>
+                        <TextBlock Text="МЕСТО"
+                                   Foreground="{Binding Color}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   TextAlignment="Center"/>
 
-            <Setter Property="VerticalAlignment"
-                    Value="Center"/>
+                    </StackPanel>
 
-            <Setter Property="TextTrimming"
-                    Value="CharacterEllipsis"/>
+                </Border>
 
-        </Style>
+            </StackPanel>
+
+        </DataTemplate>
 
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
 
-        <Grid Margin="40,20"
-              MaxWidth="1100">
+        <StackPanel MaxWidth="900"
+                    Margin="30">
 
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+            <!-- Заголовок -->
 
-            <!-- Заголовок страницы -->
+            <TextBlock Text="🏆"
+                       FontSize="55"
+                       Foreground="#FFDB58"
+                       TextAlignment="Center"/>
 
-            <StackPanel Grid.Row="0"
-                        Margin="0,0,0,25">
+            <TextBlock Text="ВИКТОРИНА ЗАВЕРШЕНА!"
+                       Style="{StaticResource TitleStyle}"
+                       FontSize="32"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="0,10,0,0"/>
 
-                <TextBlock Text="🏆"
-                           FontSize="55"
-                           Foreground="#FFDB58"
-                           HorizontalAlignment="Center"/>
-
-                <TextBlock Text="ВИКТОРИНА ЗАВЕРШЕНА!"
-                           Style="{StaticResource TitleStyle}"
-                           FontSize="34"
-                           TextAlignment="Center"
-                           TextWrapping="Wrap"
-                           Margin="0,10,0,0"/>
-
-                <TextBlock Text="Итоговые результаты игры"
-                           Style="{StaticResource SubtitleStyle}"
-                           TextAlignment="Center"
-                           Margin="0,8,0,0"/>
-
-            </StackPanel>
+            <TextBlock Text="Итоговые результаты игры"
+                       Style="{StaticResource SubtitleStyle}"
+                       TextAlignment="Center"
+                       Margin="0,10,0,25"/>
 
             <!-- Пьедестал победителей -->
 
-            <Grid Grid.Row="1"
+            <Grid x:Name="PodiumPanel"
+                  Visibility="Collapsed"
                   Margin="0,0,0,25">
 
                 <Grid.ColumnDefinitions>
+
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
+
                 </Grid.ColumnDefinitions>
 
                 <!-- Второе место -->
 
-                <Border Grid.Column="0"
-                        Style="{StaticResource PodiumCardStyle}"
-                        BorderBrush="#C0C0C0"
-                        MinHeight="190">
-
-                    <StackPanel VerticalAlignment="Center">
-
-                        <TextBlock Text="2"
-                                   Foreground="#C0C0C0"
-                                   FontSize="42"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock Text="ВТОРОЕ МЕСТО"
-                                   Foreground="#C0C0C0"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock x:Name="SecondNameText"
-                                   Text="—"
-                                   Style="{StaticResource WinnerNameStyle}"/>
-
-                        <TextBlock x:Name="SecondHouseText"
-                                   Text="—"
-                                   Style="{StaticResource WinnerHouseStyle}"/>
-
-                        <TextBlock x:Name="SecondScoreText"
-                                   Text="— баллов"
-                                   Foreground="#C0C0C0"
-                                   Style="{StaticResource WinnerScoreStyle}"/>
-
-                    </StackPanel>
-
-                </Border>
+                <ContentControl x:Name="SecondPlace"
+                                Grid.Column="0"
+                                ContentTemplate="{StaticResource WinnerTemplate}"
+                                VerticalAlignment="Bottom"
+                                Margin="5"/>
 
                 <!-- Первое место -->
 
-                <Border Grid.Column="1"
-                        Style="{StaticResource PodiumCardStyle}"
-                        BorderBrush="#FFDB58"
-                        MinHeight="235">
-
-                    <StackPanel VerticalAlignment="Center">
-
-                        <TextBlock Text="♛"
-                                   Foreground="#FFDB58"
-                                   FontSize="38"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock Text="1"
-                                   Foreground="#FFDB58"
-                                   FontSize="48"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock Text="ПЕРВОЕ МЕСТО"
-                                   Foreground="#FFDB58"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock x:Name="FirstNameText"
-                                   Text="—"
-                                   Style="{StaticResource WinnerNameStyle}"/>
-
-                        <TextBlock x:Name="FirstHouseText"
-                                   Text="—"
-                                   Style="{StaticResource WinnerHouseStyle}"/>
-
-                        <TextBlock x:Name="FirstScoreText"
-                                   Text="— баллов"
-                                   Foreground="#FFDB58"
-                                   Style="{StaticResource WinnerScoreStyle}"/>
-
-                    </StackPanel>
-
-                </Border>
+                <ContentControl x:Name="FirstPlace"
+                                Grid.Column="1"
+                                ContentTemplate="{StaticResource WinnerTemplate}"
+                                VerticalAlignment="Bottom"
+                                Margin="5"/>
 
                 <!-- Третье место -->
 
-                <Border Grid.Column="2"
-                        Style="{StaticResource PodiumCardStyle}"
-                        BorderBrush="#CD7F32"
-                        MinHeight="170">
-
-                    <StackPanel VerticalAlignment="Center">
-
-                        <TextBlock Text="3"
-                                   Foreground="#CD7F32"
-                                   FontSize="38"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock Text="ТРЕТЬЕ МЕСТО"
-                                   Foreground="#CD7F32"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   TextAlignment="Center"/>
-
-                        <TextBlock x:Name="ThirdNameText"
-                                   Text="—"
-                                   Style="{StaticResource WinnerNameStyle}"/>
-
-                        <TextBlock x:Name="ThirdHouseText"
-                                   Text="—"
-                                   Style="{StaticResource WinnerHouseStyle}"/>
-
-                        <TextBlock x:Name="ThirdScoreText"
-                                   Text="— баллов"
-                                   Foreground="#CD7F32"
-                                   Style="{StaticResource WinnerScoreStyle}"/>
-
-                    </StackPanel>
-
-                </Border>
-
-            </Grid>
-
-            <!-- Заголовок итогового рейтинга -->
-
-            <Grid Grid.Row="2"
-                  Margin="0,0,0,12">
-
-                <TextBlock Text="Итоговый рейтинг"
-                           Foreground="#FFDB58"
-                           FontSize="24"
-                           FontWeight="Bold"
-                           VerticalAlignment="Center"/>
-
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center">
-
-                    <TextBlock Text="Участников: "
-                               Foreground="#B5C9ED"
-                               FontSize="17"/>
-
-                    <TextBlock x:Name="PlayerCountText"
-                               Text="—"
-                               Foreground="#FFDB58"
-                               FontSize="18"
-                               FontWeight="Bold"/>
-
-                </StackPanel>
+                <ContentControl x:Name="ThirdPlace"
+                                Grid.Column="2"
+                                ContentTemplate="{StaticResource WinnerTemplate}"
+                                VerticalAlignment="Bottom"
+                                Margin="5"/>
 
             </Grid>
 
             <!-- Итоговая таблица -->
 
-            <Border Grid.Row="3"
-                    Background="#102F70"
-                    BorderBrush="#3265AC"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="12"
-                    MinHeight="180"
+            <Border Style="{StaticResource FinalCardStyle}"
                     Margin="0,0,0,20">
 
                 <StackPanel>
 
+                    <TextBlock Text="ИТОГОВЫЙ РЕЙТИНГ"
+                               Foreground="#FFDB58"
+                               FontSize="24"
+                               FontWeight="Bold"
+                               TextAlignment="Center"
+                               Margin="0,0,0,20"/>
+
                     <!-- Заголовки столбцов -->
 
-                    <Border Background="#1055A5"
-                            CornerRadius="6"
-                            Padding="12"
-                            Margin="0,0,0,5">
+                    <Grid Margin="12,0,12,10">
 
-                        <Grid>
+                        <Grid.ColumnDefinitions>
 
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="100"/>
-                            </Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="70"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="110"/>
 
-                            <TextBlock Grid.Column="0"
-                                       Text="Место"
-                                       Style="{StaticResource FinalHeaderStyle}"/>
+                        </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Column="1"
-                                       Text="Никнейм"
-                                       Style="{StaticResource FinalHeaderStyle}"/>
+                        <TextBlock Text="Место"
+                                   Foreground="#B5C9ED"
+                                   FontSize="16"/>
 
-                            <TextBlock Grid.Column="2"
-                                       Text="Факультет"
-                                       Style="{StaticResource FinalHeaderStyle}"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="Участник"
+                                   Foreground="#B5C9ED"
+                                   FontSize="16"/>
 
-                            <TextBlock Grid.Column="3"
-                                       Text="Баллы"
-                                       HorizontalAlignment="Right"
-                                       Style="{StaticResource FinalHeaderStyle}"/>
+                        <TextBlock Grid.Column="2"
+                                   Text="Баллы"
+                                   Foreground="#B5C9ED"
+                                   FontSize="16"
+                                   TextAlignment="Right"/>
 
-                        </Grid>
+                    </Grid>
 
-                    </Border>
+                    <Separator Background="#3265AC"
+                               Margin="0,0,0,10"/>
+
+                    <!-- Сообщение об отсутствии данных -->
+
+                    <TextBlock x:Name="EmptyResultsText"
+                               Text="Ожидание итоговых результатов..."
+                               Foreground="#B5C9ED"
+                               FontSize="16"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               Margin="0,20"/>
 
                     <!-- Список участников -->
 
-                    <ItemsControl x:Name="FinalLeaderboard">
+                    <ItemsControl x:Name="LeaderboardItemsControl">
 
                         <ItemsControl.ItemTemplate>
 
                             <DataTemplate>
 
-                                <Border BorderBrush="#3265AC"
-                                        BorderThickness="0,0,0,1"
-                                        Padding="12,14">
+                                <Border Background="#075CA3"
+                                        CornerRadius="8"
+                                        Padding="12"
+                                        Margin="0,4">
 
                                     <Grid>
 
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="80"/>
+
+                                            <ColumnDefinition Width="70"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="100"/>
+                                            <ColumnDefinition Width="110"/>
+
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- Место -->
+                                        <TextBlock Text="{Binding Rank}"
+                                                   Foreground="{Binding RankColor}"
+                                                   FontSize="24"
+                                                   FontWeight="Bold"
+                                                   VerticalAlignment="Center"/>
 
-                                        <TextBlock Grid.Column="0"
-                                                   Text="{Binding Rank}"
-                                                   FontSize="22"
-                                                   FontWeight="Bold">
+                                        <StackPanel Grid.Column="1">
 
-                                            <TextBlock.Style>
+                                            <TextBlock Text="{Binding Nickname}"
+                                                       Foreground="White"
+                                                       FontSize="20"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap"/>
 
-                                                <Style TargetType="TextBlock"
-                                                       BasedOn="{StaticResource FinalTableTextStyle}">
+                                            <TextBlock Text="{Binding HouseDisplayName}"
+                                                       Foreground="#B5C9ED"
+                                                       FontSize="16"
+                                                       Margin="0,5,0,0"/>
 
-                                                    <Style.Triggers>
-
-                                                        <DataTrigger Binding="{Binding Rank}"
-                                                                     Value="1">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#FFDB58"/>
-
-                                                        </DataTrigger>
-
-                                                        <DataTrigger Binding="{Binding Rank}"
-                                                                     Value="2">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#C0C0C0"/>
-
-                                                        </DataTrigger>
-
-                                                        <DataTrigger Binding="{Binding Rank}"
-                                                                     Value="3">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#CD7F32"/>
-
-                                                        </DataTrigger>
-
-                                                    </Style.Triggers>
-
-                                                </Style>
-
-                                            </TextBlock.Style>
-
-                                        </TextBlock>
-
-                                        <!-- Никнейм -->
-
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding Nickname}"
-                                                   Style="{StaticResource FinalTableTextStyle}"/>
-
-                                        <!-- Факультет -->
+                                        </StackPanel>
 
                                         <TextBlock Grid.Column="2"
-                                                   Text="{Binding HouseName}"
-                                                   FontWeight="SemiBold">
-
-                                            <TextBlock.Style>
-
-                                                <Style TargetType="TextBlock"
-                                                       BasedOn="{StaticResource FinalTableTextStyle}">
-
-                                                    <Style.Triggers>
-
-                                                        <DataTrigger Binding="{Binding House}"
-                                                                     Value="Gryffindor">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#FF7676"/>
-
-                                                        </DataTrigger>
-
-                                                        <DataTrigger Binding="{Binding House}"
-                                                                     Value="Slytherin">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#60D394"/>
-
-                                                        </DataTrigger>
-
-                                                        <DataTrigger Binding="{Binding House}"
-                                                                     Value="Ravenclaw">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#78B5FF"/>
-
-                                                        </DataTrigger>
-
-                                                        <DataTrigger Binding="{Binding House}"
-                                                                     Value="Hufflepuff">
-
-                                                            <Setter Property="Foreground"
-                                                                    Value="#FFDB58"/>
-
-                                                        </DataTrigger>
-
-                                                    </Style.Triggers>
-
-                                                </Style>
-
-                                            </TextBlock.Style>
-
-                                        </TextBlock>
-
-                                        <!-- Баллы -->
-
-                                        <TextBlock Grid.Column="3"
                                                    Text="{Binding Score}"
                                                    Foreground="#FFDB58"
+                                                   FontSize="24"
                                                    FontWeight="Bold"
-                                                   HorizontalAlignment="Right"
-                                                   Style="{StaticResource FinalTableTextStyle}"/>
+                                                   TextAlignment="Right"
+                                                   VerticalAlignment="Center"/>
 
                                     </Grid>
 
@@ -528,52 +275,77 @@
 
                     </ItemsControl>
 
-                    <!-- Сообщение об отсутствии результатов -->
-
-                    <TextBlock x:Name="EmptyLeaderboardText"
-                               Text="Ожидание итоговых результатов..."
-                               Foreground="#B5C9ED"
-                               FontSize="18"
-                               TextAlignment="Center"
-                               TextWrapping="Wrap"
-                               Margin="0,35"/>
-
                 </StackPanel>
 
             </Border>
 
-            <!-- Возвращение в главное меню -->
+            <!-- Количество участников -->
 
-            <Button x:Name="MainMenuButton"
-                    Grid.Row="4"
-                    Content="ВЕРНУТЬСЯ В ГЛАВНОЕ МЕНЮ"
-                    Style="{StaticResource GoldButton}"
-                    Height="55"
-                    Click="MainMenu_Click"/>
+            <TextBlock x:Name="PlayersCountText"
+                       Text="Всего участников: —"
+                       Foreground="#B5C9ED"
+                       FontSize="16"
+                       TextAlignment="Center"
+                       Margin="0,0,0,20"/>
 
-            <!-- Состояние получения результатов -->
+            <!-- Индикатор загрузки -->
 
-            <StackPanel Grid.Row="5"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        Margin="0,15,0,0">
+            <ProgressBar x:Name="LoadingProgressBar"
+                         Height="6"
+                         Foreground="#FFDB58"
+                         Background="#102F70"
+                         IsIndeterminate="True"
+                         Visibility="Collapsed"
+                         Margin="0,0,0,15"/>
 
-                <Ellipse x:Name="StatusIndicator"
-                         Width="10"
-                         Height="10"
-                         Fill="#8D9CB5"
-                         VerticalAlignment="Center"
-                         Margin="0,0,8,0"/>
+            <!-- Панель ошибок -->
 
-                <TextBlock x:Name="StatusText"
-                           Text="Ожидание данных от сервера"
-                           Foreground="#B5C9ED"
+            <Border x:Name="ErrorPanel"
+                    Background="#40253D"
+                    BorderBrush="#FF7676"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="15"
+                    Visibility="Collapsed"
+                    Margin="0,0,0,15">
+
+                <TextBlock x:Name="ErrorText"
+                           Foreground="#FF9999"
                            FontSize="16"
                            TextWrapping="Wrap"/>
 
-            </StackPanel>
+            </Border>
 
-        </Grid>
+            <!-- Повторная загрузка -->
+
+            <Button x:Name="RetryButton"
+                    Content="ПОВТОРИТЬ ЗАГРУЗКУ"
+                    Style="{StaticResource GoldButton}"
+                    Foreground="#081C5C"
+                    Height="50"
+                    FontSize="16"
+                    Visibility="Collapsed"
+                    Click="Retry_Click"
+                    Margin="0,0,0,15"/>
+
+            <!-- Главное меню -->
+
+            <Button x:Name="MainMenuButton"
+                    Content="В ГЛАВНОЕ МЕНЮ"
+                    Style="{StaticResource GoldButton}"
+                    Foreground="#081C5C"
+                    Height="55"
+                    FontSize="18"
+                    Click="MainMenu_Click"/>
+
+            <TextBlock x:Name="StatusText"
+                       Foreground="#B5C9ED"
+                       FontSize="16"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="0,15,0,0"/>
+
+        </StackPanel>
 
     </ScrollViewer>
 
