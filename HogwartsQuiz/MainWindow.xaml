@@ -1,12 +1,60 @@
 ﻿<Window x:Class="HogwartsQuiz.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:HogwartsQuiz"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
+        Title="Гарри Поттер - Панель ведущего"
+        Height="800" 
+        Width="1200"
+        MinHeight="650"
+        MinWidth="900"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource MainBackground}"
+        FontFamily="Segoe UI">
     <Grid>
-
+        <Grid.RowDefinitions>
+            <RowDefinition Height="65"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="35"/>
+        </Grid.RowDefinitions>
+        
+        <!--Верхняя панель-->
+        <Border Grid.Row="0"
+                Background="#99060D35"
+                BorderBrush="#3265AC"
+                BorderThickness="0,0,0,1">
+            <Grid Margin="25,0">
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="✦"
+                               FontSize="30"
+                               Foreground="#FFDB58"
+                               Margin="0,0,12,0"/>
+                    <TextBlock Text="ГАРРИ ПОТТЕР"
+                               FontSize="23"
+                               FontWeight="Bold"
+                               Foreground="#FFDB58"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="ПАНЕЛЬ ВЕДУЩЕГО"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Foreground="#B5C9ED"
+                           FontSize="15"/>
+            </Grid>
+        </Border>
+        
+        <!--Контейнер страниц-->
+        <Frame x:Name="MainFrame"
+               Grid.Row="1"
+               NavigationUIVisibility="Hidden"/>
+        
+        <!--Нижняя панель-->
+        <Border Grid.Row="2"
+                Background="#99060D35">
+            <TextBlock Text="Hogwarts Quiz • Интерактивная викторина"
+                       FontSize="13"
+                       Foreground="#B5C9ED"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+        </Border>
     </Grid>
 </Window>
