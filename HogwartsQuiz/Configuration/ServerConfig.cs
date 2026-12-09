@@ -1,0 +1,22 @@
+﻿namespace HogwartsQuiz.Configuration
+{
+    public static class ServerConfig
+    {
+        // Базовый адрес REST API
+        public static string ApiBaseUrl { get; set; }
+            = string.Empty;
+
+        // Адрес WebSocket-сервера
+        public static string WebSocketUrl { get; set; }
+            = string.Empty;
+
+        // Максимальное время ожидания HTTP-запроса
+        public const int RequestTimeoutSeconds = 15;
+
+        // Интервал между попытками переподключения
+        public const int ReconnectDelaySeconds = 2;
+
+        // Время восстановления соединения
+        public const int ReconnectTimeoutSeconds = 10;
+    }
+}
