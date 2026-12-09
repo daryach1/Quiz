@@ -1,177 +1,252 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using HogwartsQuiz.Configuration;
 using HogwartsQuiz.Models;
+using HogwartsQuiz.Services;
 
 namespace HogwartsQuiz.Pages
 {
     public partial class LobbyPage : Page
     {
-        // Коллекция игроков, полученных от сервера
-        private readonly ObservableCollection<Player> _players =
-            new ObservableCollection<Player>();
+        // Общая игровая сессия
+        private readonly GameSessionService _session;
 
-        // PIN-код текущей комнаты
-        private string _roomPin = string.Empty;
+        // Выполняется ли сетевая операция
+        private bool _isBusy;
 
-        // Состояние соединения с сервером
-        private bool _isConnected = false;
+        // Активна ли страница
+        private bool _isPageActive;
 
-        public LobbyPage(string pin)
+        // Защита от повторного перехода
+        private bool _isNavigating;
+
+        // Отмена операций при уходе со страницы
+        private CancellationTokenSource? _pageCts;
+
+        // Основной конструктор
+        public LobbyPage()
         {
             InitializeComponent();
 
-            // Привязка коллекции к списку игроков
-            PlayersListBox.ItemsSource = _players;
-
-            // Реакция на изменение коллекции
-            _players.CollectionChanged += (sender, e) =>
-            {
-                UpdateLobby();
-            };
-
-            UpdateLobby();
+            _session = App.GameSession;
         }
 
-        // Установка PIN-кода, полученного от сервера
-        public void SetRoomPin(string pin)
+        // Совместимость с CreateRoomPage
+        public LobbyPage(string pin) : this()
         {
-            if (!Dispatcher.CheckAccess())
+            // PIN берём из общей игровой сессии
+        }
+
+        // Совместимость с предыдущим конструктором
+        public LobbyPage(
+            string pin,
+            int questionCount,
+            int timeLimitSeconds) : this()
+        {
+            // Настройки берём из общей сессии
+        }
+
+        // Загрузка страницы
+        private async void Page_Loaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_isPageActive)
             {
-                Dispatcher.Invoke(() => SetRoomPin(pin));
                 return;
             }
 
-            _roomPin = pin ?? string.Empty;
+            _isPageActive = true;
+            _isNavigating = false;
 
-            RoomPinText.Text =
-                string.IsNullOrWhiteSpace(_roomPin)
-                ? "— — — — — —"
-                : _roomPin;
+            _pageCts = new CancellationTokenSource();
 
-            UpdateLobby();
-        }
+            // Подписываемся на события сервиса
+            SubscribeToEvents();
 
-        // Обновление полного списка игроков
-        public void SetPlayers(IEnumerable<Player> players)
-        {
-            if (!Dispatcher.CheckAccess())
+            // Загружаем данные комнаты
+            LoadRoomInformation();
+
+            UpdateConnectionStatus(
+                _session.ConnectionStatus);
+
+            UpdateButtons();
+
+            if (!_session.HasRoom)
             {
-                Dispatcher.Invoke(() => SetPlayers(players));
+                ShowError(
+                    "Игровая комната отсутствует.");
+
                 return;
             }
 
-            _players.Clear();
-
-            if (players != null)
+            // Если вопрос уже был получен
+            if (_session.State ==
+                    GameSessionState.RoundActive &&
+                _session.CurrentQuestion != null)
             {
-                foreach (Player player in players)
+                OnQuestionReceived(
+                    _session.CurrentQuestion);
+
+                return;
+            }
+
+            // Подключаемся к WebSocket
+            await ConnectToServerAsync();
+        }
+
+        // Выгрузка страницы
+        private void Page_Unloaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            _isPageActive = false;
+
+            UnsubscribeFromEvents();
+
+            _pageCts?.Cancel();
+            _pageCts?.Dispose();
+            _pageCts = null;
+
+            // WebSocket здесь не закрываем.
+            // Он понадобится на GamePage.
+        }
+
+        // Подписка на события
+        private void SubscribeToEvents()
+        {
+            _session.ConnectionStateChanged +=
+                OnConnectionStateChanged;
+
+            _session.QuestionReceived +=
+                OnQuestionReceived;
+
+            _session.SessionStateChanged +=
+                OnSessionStateChanged;
+
+            _session.ErrorOccurred +=
+                OnErrorOccurred;
+        }
+
+        // Отписка от событий
+        private void UnsubscribeFromEvents()
+        {
+            _session.ConnectionStateChanged -=
+                OnConnectionStateChanged;
+
+            _session.QuestionReceived -=
+                OnQuestionReceived;
+
+            _session.SessionStateChanged -=
+                OnSessionStateChanged;
+
+            _session.ErrorOccurred -=
+                OnErrorOccurred;
+        }
+
+        // Отображение информации о комнате
+        private void LoadRoomInformation()
+        {
+            PinText.Text = _session.HasRoom
+                ? _session.RoomPin
+                : "------";
+
+            if (_session.RoomSettings != null)
+            {
+                QuestionCountText.Text =
+                    _session.RoomSettings
+                        .QuestionCount.ToString();
+
+                TimeLimitText.Text =
+                    _session.RoomSettings
+                        .TimeLimitSeconds + " сек.";
+            }
+        }
+
+        // Подключение к серверу
+        private async Task ConnectToServerAsync()
+        {
+            if (_isBusy ||
+                !_session.HasRoom ||
+                !_isPageActive)
+            {
+                return;
+            }
+
+            if (_session.RequiresSynchronization)
+            {
+                ShowError(
+                    "Необходимо восстановить " +
+                    "состояние игровой комнаты.");
+
+                UpdateButtons();
+                return;
+            }
+
+            if (_session.ConnectionStatus ==
+                ConnectionState.Connected)
+            {
+                UpdateButtons();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(
+                    ServerConfig.WebSocketUrl))
+            {
+                ShowError(
+                    "Адрес WebSocket-сервера " +
+                    "не настроен.");
+
+                UpdateButtons();
+                return;
+            }
+
+            CancellationToken token =
+                _pageCts?.Token ??
+                CancellationToken.None;
+
+            HideError();
+
+            SetBusy(
+                true,
+                "Подключение к серверу...");
+
+            try
+            {
+                await _session.ConnectAsync(token);
+            }
+            catch (OperationCanceledException)
+                when (token.IsCancellationRequested)
+            {
+                // Страница была закрыта
+            }
+            catch (Exception ex)
+            {
+                if (_isPageActive)
                 {
-                    _players.Add(player);
+                    ShowError(
+                        "Не удалось подключиться " +
+                        "к серверу: " + ex.Message);
                 }
             }
-
-            UpdateLobby();
-        }
-
-        // Добавление игрока после события от сервера
-        public void AddPlayer(Player player)
-        {
-            if (!Dispatcher.CheckAccess())
+            finally
             {
-                Dispatcher.Invoke(() => AddPlayer(player));
-                return;
-            }
-
-            if (player == null ||
-                string.IsNullOrWhiteSpace(player.Id))
-            {
-                return;
-            }
-
-            // Не допускаем дублирования игрока в интерфейсе
-            foreach (Player existingPlayer in _players)
-            {
-                if (existingPlayer.Id == player.Id)
-                {
-                    return;
-                }
-            }
-
-            _players.Add(player);
-        }
-
-        // Удаление отключившегося игрока
-        public void RemovePlayer(string playerId)
-        {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(() => RemovePlayer(playerId));
-                return;
-            }
-
-            for (int i = 0; i < _players.Count; i++)
-            {
-                if (_players[i].Id == playerId)
-                {
-                    _players.RemoveAt(i);
-                    break;
-                }
+                SetBusy(false);
             }
         }
 
-        // Обновление состояния подключения
-        public void SetConnectionStatus(bool isConnected)
+        // Повторное подключение
+        private async void Reconnect_Click(
+            object sender,
+            RoutedEventArgs e)
         {
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.Invoke(() =>
-                    SetConnectionStatus(isConnected));
-
-                return;
-            }
-
-            _isConnected = isConnected;
-
-            if (_isConnected)
-            {
-                ConnectionIndicator.Fill = Brushes.LightGreen;
-
-                StatusText.Text =
-                    "Подключение к серверу установлено";
-            }
-            else
-            {
-                ConnectionIndicator.Fill = Brushes.IndianRed;
-
-                StatusText.Text =
-                    "Нет подключения к серверу";
-            }
-
-            UpdateLobby();
-        }
-
-        // Обновление элементов интерфейса
-        private void UpdateLobby()
-        {
-            PlayerCountText.Text =
-                _players.Count.ToString();
-
-            EmptyPlayersText.Visibility =
-                _players.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            CopyPinButton.IsEnabled =
-                !string.IsNullOrWhiteSpace(_roomPin);
-
-            StartGameButton.IsEnabled =
-                _isConnected &&
-                _players.Count > 0 &&
-                !string.IsNullOrWhiteSpace(_roomPin);
+            await ConnectToServerAsync();
         }
 
         // Копирование PIN-кода
@@ -179,61 +254,359 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(_roomPin))
+            if (!_session.HasRoom)
             {
                 return;
             }
 
             try
             {
-                Clipboard.SetText(_roomPin);
+                Clipboard.SetText(
+                    _session.RoomPin);
 
-                StatusText.Text =
-                    "PIN-код скопирован";
+                CopyPinButton.Content =
+                    "PIN СКОПИРОВАН";
             }
             catch (Exception)
             {
-                StatusText.Text =
-                    "Не удалось скопировать PIN-код";
+                ShowError(
+                    "Не удалось скопировать PIN-код.");
             }
         }
 
         // Запуск викторины
-        private void StartGame_Click(
+        private async void StartGame_Click(
             object sender,
             RoutedEventArgs e)
         {
-            if (!_isConnected)
+            if (_isBusy ||
+                !_session.CanSendCommands ||
+                _session.State !=
+                    GameSessionState.WaitingForPlayers)
             {
-                StatusText.Text =
-                    "Нет подключения к серверу";
+                return;
+            }
+
+            CancellationToken token =
+                _pageCts?.Token ??
+                CancellationToken.None;
+
+            HideError();
+
+            SetBusy(
+                true,
+                "Отправка команды запуска...");
+
+            try
+            {
+                await _session.StartGameAsync(token);
+
+                // Ожидаем первый вопрос от сервера.
+                // Самостоятельно игру не запускаем.
+            }
+            catch (OperationCanceledException)
+                when (token.IsCancellationRequested)
+            {
+                // Страница была закрыта
+            }
+            catch (Exception ex)
+            {
+                if (_isPageActive)
+                {
+                    ShowError(
+                        "Не удалось запустить игру: " +
+                        ex.Message);
+                }
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        // Получение первого вопроса
+        private void OnQuestionReceived(
+            Question question)
+        {
+            if (!_isPageActive || _isNavigating)
+            {
+                return;
+            }
+
+            if (NavigationService == null)
+            {
+                ShowError(
+                    "Не удалось открыть страницу игры.");
 
                 return;
             }
 
-            // TODO: Отправить WebSocket-событие start_game.
-            // Переход на GamePage после ответа сервера.
+            try
+            {
+                _isNavigating = true;
 
-            StatusText.Text =
-                "Отправка команды запуска ещё не подключена";
+                var gamePage = new GamePage();
+
+                gamePage.SetQuestion(question);
+
+                NavigationService.Navigate(gamePage);
+            }
+            catch (Exception ex)
+            {
+                _isNavigating = false;
+
+                ShowError(
+                    "Ошибка перехода к игре: " +
+                    ex.Message);
+
+                UpdateButtons();
+            }
         }
 
-        // Закрытие комнаты
-        private void CloseRoom_Click(
+        // Изменение состояния подключения
+        private void OnConnectionStateChanged(
+            ConnectionState state)
+        {
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            UpdateConnectionStatus(state);
+
+            if (state == ConnectionState.Connected)
+            {
+                if (_session.RequiresSynchronization)
+                {
+                    ShowError(
+                        "Соединение восстановлено. " +
+                        "Требуется синхронизация " +
+                        "игровой комнаты.");
+                }
+                else
+                {
+                    HideError();
+                }
+            }
+
+            UpdateButtons();
+        }
+
+        // Изменение состояния игры
+        private void OnSessionStateChanged(
+            GameSessionState state)
+        {
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            UpdateButtons();
+        }
+
+        // Отображение сетевой ошибки
+        private void OnErrorOccurred(string message)
+        {
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            ShowError(message);
+
+            UpdateButtons();
+        }
+
+        // Отображение состояния подключения
+        private void UpdateConnectionStatus(
+            ConnectionState state)
+        {
+            switch (state)
+            {
+                case ConnectionState.Connecting:
+
+                    ConnectionStatusText.Text =
+                        "Подключение к серверу...";
+
+                    SetConnectionColor("#78B5FF");
+
+                    break;
+
+                case ConnectionState.Connected:
+
+                    ConnectionStatusText.Text =
+                        "Соединение установлено";
+
+                    SetConnectionColor("#60D394");
+
+                    break;
+
+                case ConnectionState.Reconnecting:
+
+                    ConnectionStatusText.Text =
+                        "Восстановление соединения...";
+
+                    SetConnectionColor("#FFDB58");
+
+                    break;
+
+                case ConnectionState.Failed:
+
+                    ConnectionStatusText.Text =
+                        "Сервер недоступен";
+
+                    SetConnectionColor("#FF7676");
+
+                    break;
+
+                default:
+
+                    ConnectionStatusText.Text =
+                        "Нет подключения";
+
+                    SetConnectionColor("#8D9CB5");
+
+                    break;
+            }
+        }
+
+        // Изменение цвета индикатора
+        private void SetConnectionColor(string color)
+        {
+            var brush = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString(
+                    color));
+
+            ConnectionIndicator.Fill = brush;
+
+            ConnectionStatusText.Foreground = brush;
+        }
+
+        // Обновление списка игроков
+        public void SetPlayers(
+            IReadOnlyList<Player> players)
+        {
+            PlayersListBox.ItemsSource = players;
+
+            PlayerCountText.Text =
+                players.Count.ToString();
+
+            PlayersListBox.Visibility =
+                players.Count > 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            EmptyPlayersText.Visibility =
+                players.Count == 0
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            EmptyPlayersText.Text =
+                "Ожидание подключения игроков...";
+        }
+
+        // Управление состоянием загрузки
+        private void SetBusy(
+            bool isBusy,
+            string message = "")
+        {
+            _isBusy = isBusy;
+
+            if (!_isPageActive)
+            {
+                return;
+            }
+
+            LoadingText.Text = message;
+
+            UpdateButtons();
+        }
+
+        // Обновление доступности кнопок
+        private void UpdateButtons()
+        {
+            bool isWaitingForQuestion =
+                _session.State ==
+                    GameSessionState.StartingGame &&
+                !_session.RequiresSynchronization;
+
+            StartGameButton.IsEnabled =
+                !_isBusy &&
+                !_isNavigating &&
+                _session.CanSendCommands &&
+                _session.State ==
+                    GameSessionState.WaitingForPlayers;
+
+            StartGameButton.Content =
+                isWaitingForQuestion
+                    ? "ОЖИДАНИЕ ПЕРВОГО ВОПРОСА..."
+                    : "НАЧАТЬ ИГРУ";
+
+            ExitButton.IsEnabled =
+                !_isBusy && !_isNavigating;
+
+            CopyPinButton.IsEnabled =
+                _session.HasRoom;
+
+            bool canReconnect =
+                _session.HasRoom &&
+                !_session.RequiresSynchronization &&
+                (_session.ConnectionStatus ==
+                    ConnectionState.Disconnected ||
+                 _session.ConnectionStatus ==
+                    ConnectionState.Failed);
+
+            ReconnectButton.Visibility =
+                canReconnect
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            ReconnectButton.IsEnabled = !_isBusy;
+
+            LoadingPanel.Visibility =
+                _isBusy || isWaitingForQuestion
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            if (!_isBusy && isWaitingForQuestion)
+            {
+                LoadingText.Text =
+                    "Ожидание первого вопроса...";
+            }
+        }
+
+        // Отображение ошибки
+        private void ShowError(string message)
+        {
+            ErrorText.Text = message;
+
+            ErrorPanel.Visibility =
+                Visibility.Visible;
+        }
+
+        // Скрытие ошибки
+        private void HideError()
+        {
+            ErrorText.Text = string.Empty;
+
+            ErrorPanel.Visibility =
+                Visibility.Collapsed;
+        }
+
+        // Выход из локальной игровой сессии
+        private async void Exit_Click(
             object sender,
             RoutedEventArgs e)
         {
-            // Если реальная комната ещё не создана,
-            // просто возвращаемся в главное меню.
-            if (string.IsNullOrWhiteSpace(_roomPin))
+            if (_isBusy || _isNavigating)
             {
-                MainWindow.Navigate(new MainPage());
                 return;
             }
 
             MessageBoxResult result = MessageBox.Show(
-                "Вы действительно хотите закрыть игровую комнату?",
-                "Закрытие комнаты",
+                "Вы действительно хотите выйти из лобби?\n" +
+                "Комната на сервере может остаться активной.",
+                "Выход из лобби",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
 
@@ -242,13 +615,27 @@ namespace HogwartsQuiz.Pages
                 return;
             }
 
-            // TODO: Отправить запрос закрытия комнаты.
-            // Вернуться в меню после подтверждения сервера.
+            SetBusy(
+                true,
+                "Отключение от сервера...");
 
-            StatusText.Text =
-                "Закрытие комнаты через API ещё не подключено";
+            try
+            {
+                await _session.ResetSessionAsync();
+
+                NavigationService?.Navigate(
+                    new MainPage());
+            }
+            catch (Exception ex)
+            {
+                ShowError(
+                    "Ошибка отключения: " +
+                    ex.Message);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
         }
     }
 }
-
-
