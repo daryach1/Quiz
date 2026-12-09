@@ -1,8 +1,9 @@
 ﻿using HogwartsQuiz.Pages;
-using System.Windows;
-using System.Windows.Controls;
+using HogwartsQuiz.Services;
 using System;
 using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
 
 namespace HogwartsQuiz
 {
@@ -81,7 +82,7 @@ namespace HogwartsQuiz
             {
                 MessageBox.Show(
                     "Ошибка при освобождении ресурсов: " +
-                    ex.Message,
+                    ErrorMessageService.GetMessage(ex),
                     "Завершение приложения",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

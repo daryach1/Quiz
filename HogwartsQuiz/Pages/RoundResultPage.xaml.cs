@@ -355,11 +355,14 @@ namespace HogwartsQuiz.Pages
             {
                 _isNavigating = false;
 
-                ShowError(
-                    "Ошибка перехода к вопросу: " +
-                    ex.Message);
+                if (_isPageActive)
+                {
+                    ShowError(
+                        "Ошибка перехода к вопросу: " +
+                        ErrorMessageService.GetMessage(ex));
 
-                UpdateButtons();
+                    UpdateButtons();
+                }
             }
         }
 
@@ -675,11 +678,14 @@ namespace HogwartsQuiz.Pages
             {
                 _isNavigating = false;
 
-                ShowError(
-                    "Ошибка перехода к результатам: " +
-                    ex.Message);
+                if (_isPageActive)
+                {
+                    ShowError(
+                        "Ошибка перехода к результатам: " +
+                        ErrorMessageService.GetMessage(ex));
 
-                UpdateButtons();
+                    UpdateButtons();
+                }
             }
         }
 

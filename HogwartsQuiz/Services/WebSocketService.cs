@@ -166,7 +166,8 @@ namespace HogwartsQuiz.Services
                         SetState(ConnectionState.Failed);
 
                         ErrorOccurred?.Invoke(
-                            $"Ошибка подключения: {ex.Message}");
+                            "Ошибка подключения: " +
+                            ErrorMessageService.GetMessage(ex));
                     }
 
                     throw;
@@ -257,7 +258,8 @@ namespace HogwartsQuiz.Services
                     }
 
                     ErrorOccurred?.Invoke(
-                        $"Соединение потеряно: {ex.Message}");
+                        "Ошибка получения сообщений: " +
+                        ErrorMessageService.GetMessage(ex));
 
                     bool restored = await ReconnectAsync(
                         uri,
@@ -407,7 +409,8 @@ namespace HogwartsQuiz.Services
             catch (Exception ex)
             {
                 ErrorOccurred?.Invoke(
-                    $"Ошибка обработки сообщения: {ex.Message}");
+                    "Ошибка обработки сообщения: " +
+                    ErrorMessageService.GetMessage(ex));
             }
         }
 
@@ -555,8 +558,12 @@ namespace HogwartsQuiz.Services
             }
             catch (Exception ex)
             {
-                ErrorOccurred?.Invoke(
-                    $"Ошибка переподключения: {ex.Message}");
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    ErrorOccurred?.Invoke(
+                        "Ошибка переподключения: " +
+                        ErrorMessageService.GetMessage(ex));
+                }
             }
 
             if (!cancellationToken.IsCancellationRequested)
@@ -631,7 +638,8 @@ namespace HogwartsQuiz.Services
                     }
                     catch (Exception ex)
                     {
-                        Debug.WriteLine(ex.Message);
+                        Debug.WriteLine(
+                            $"Ошибка закрытия WebSocket: {ex}");
                     }
                     finally
                     {

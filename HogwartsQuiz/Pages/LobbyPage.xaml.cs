@@ -228,11 +228,11 @@ namespace HogwartsQuiz.Pages
             }
             catch (Exception ex)
             {
-                if (_isPageActive)
+                if (_isPageActive &&
+                    !token.IsCancellationRequested)
                 {
                     ShowError(
-                        "Не удалось подключиться " +
-                        "к серверу: " + ex.Message);
+                        ErrorMessageService.GetMessage(ex));
                 }
             }
             finally
@@ -311,11 +311,12 @@ namespace HogwartsQuiz.Pages
             }
             catch (Exception ex)
             {
-                if (_isPageActive)
+                if (_isPageActive &&
+                    !token.IsCancellationRequested)
                 {
                     ShowError(
                         "Не удалось запустить игру: " +
-                        ex.Message);
+                        ErrorMessageService.GetMessage(ex));
                 }
             }
             finally
@@ -628,9 +629,12 @@ namespace HogwartsQuiz.Pages
             }
             catch (Exception ex)
             {
-                ShowError(
-                    "Ошибка отключения: " +
-                    ex.Message);
+                if (_isPageActive)
+                {
+                    ShowError(
+                        "Ошибка отключения: " +
+                        ErrorMessageService.GetMessage(ex));
+                }
             }
             finally
             {

@@ -61,7 +61,6 @@ namespace HogwartsQuiz.Pages
         }
 
         // Получение итогового рейтинга
-
         private async Task LoadLeaderboardAsync()
         {
             if (_isLoading || !_isPageActive || _isLeaving)
@@ -109,7 +108,9 @@ namespace HogwartsQuiz.Pages
                     await _session.LoadFinalLeaderboardAsync(
                         cts.Token);
 
+                // Проверяем актуальность запроса
                 if (!_isPageActive ||
+                    _isLeaving ||
                     cts.IsCancellationRequested)
                 {
                     return;
@@ -125,50 +126,26 @@ namespace HogwartsQuiz.Pages
                 when (cts.IsCancellationRequested)
             {
                 // Запрос отменён при закрытии страницы
+                // или завершении игровой сессии
             }
             catch (OperationCanceledException)
             {
                 if (_isPageActive &&
+                    !_isLeaving &&
                     !cts.IsCancellationRequested)
                 {
                     ShowError(
                         "Превышено время ожидания сервера.");
                 }
             }
-            catch (ApiException ex)
-            {
-                if (_isPageActive &&
-                    !cts.IsCancellationRequested)
-                {
-                    ShowError(ex.Message);
-                }
-            }
-            catch (HttpRequestException)
-            {
-                if (_isPageActive &&
-                    !cts.IsCancellationRequested)
-                {
-                    ShowError(
-                        "Не удалось подключиться к серверу.");
-                }
-            }
-            catch (JsonException)
-            {
-                if (_isPageActive &&
-                    !cts.IsCancellationRequested)
-                {
-                    ShowError(
-                        "Сервер вернул некорректные данные.");
-                }
-            }
             catch (Exception ex)
             {
                 if (_isPageActive &&
+                    !_isLeaving &&
                     !cts.IsCancellationRequested)
                 {
                     ShowError(
-                        "Не удалось загрузить результаты: " +
-                        ex.Message);
+                        ErrorMessageService.GetMessage(ex));
                 }
             }
             finally
@@ -183,7 +160,6 @@ namespace HogwartsQuiz.Pages
                 cts.Dispose();
             }
         }
-
 
         // Отображение итогового рейтинга
         private void DisplayLeaderboard(
@@ -406,11 +382,20 @@ namespace HogwartsQuiz.Pages
             }
             catch (Exception ex)
             {
+                navigation.LoadCompleted -=
+                    ClearNavigationHistory;
+
                 if (_isPageActive)
                 {
                     ShowError(
                         "Не удалось завершить сессию: " +
-                        ex.Message);
+                        ErrorMessageService.GetMessage(ex));
+
+                    StatusText.Text =
+                        "Ошибка завершения игровой сессии.";
+
+                    RetryButton.Visibility =
+                        Visibility.Collapsed;
                 }
             }
             finally

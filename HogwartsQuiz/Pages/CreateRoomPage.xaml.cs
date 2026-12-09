@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Net.Http;
 using System.Runtime.Serialization;
 using System.Threading.Tasks;
@@ -108,46 +107,53 @@ namespace HogwartsQuiz.Pages
 
                 NavigationService.Navigate(lobbyPage);
             }
+
             catch (ApiException ex)
             {
-                // Сервер вернул HTTP-ошибку
-                if ((int)ex.StatusCode >= 500)
+                string message =
+                    ErrorMessageService.GetMessage(ex);
+
+                // Сервер мог обработать запрос,
+                // но не вернуть успешный ответ
+                if ((int)ex.StatusCode >= 500 ||
+                    (int)ex.StatusCode == 408)
                 {
-                    MarkUnknownOutcome(ex.Message);
+                    MarkUnknownOutcome(message);
                 }
                 else
                 {
-                    ShowError(ex.Message);
+                    ShowError(message);
                 }
             }
-            catch (HttpRequestException)
+            catch (HttpRequestException ex)
             {
-                // Соединение с сервером недоступно
+                // Не удалось получить ответ от сервера
                 MarkUnknownOutcome(
-                    "Не удалось получить ответ от сервера.");
+                    ErrorMessageService.GetMessage(ex));
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException)
             {
                 // Превышено время ожидания запроса
                 MarkUnknownOutcome(
-                    "Превышено время ожидания ответа.");
+                    "Превышено время ожидания ответа сервера.");
             }
-            catch (SerializationException)
+            catch (SerializationException ex)
             {
-                // Сервер вернул некорректный JSON
+                // Сервер вернул некорректные данные
                 MarkUnknownOutcome(
-                    "Получен некорректный ответ сервера.");
+                    ErrorMessageService.GetMessage(ex));
             }
             catch (InvalidOperationException ex)
             {
                 // Ошибка конфигурации или состояния
-                ShowError(ex.Message);
+                ShowError(
+                    ErrorMessageService.GetMessage(ex));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Непредвиденная ошибка
                 MarkUnknownOutcome(
-                    "Не удалось завершить создание комнаты.");
+                    ErrorMessageService.GetMessage(ex));
             }
             finally
             {
