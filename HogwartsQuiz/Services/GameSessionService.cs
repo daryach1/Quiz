@@ -145,6 +145,8 @@ namespace HogwartsQuiz.Services
             _webSocketService =
                 new WebSocketService();
 
+            _webSocketService.GameFinished += OnGameFinished;
+
             // Подписываемся на сетевые события
             _webSocketService.NewQuestionReceived +=
                 OnNewQuestionReceived;
@@ -347,19 +349,14 @@ namespace HogwartsQuiz.Services
                 }
 
                 await _webSocketService.ConnectAsync(
+                    RoomPin,
                     cancellationToken);
-
-                // TODO:
-                // Добавить привязку соединения к комнате
-                // и авторизацию ведущего после согласования
-                // протокола с разработчиком сервера.
             }
             finally
             {
                 _operationLock.Release();
             }
         }
-
         // Запуск викторины
         public async Task StartGameAsync(
             CancellationToken cancellationToken = default)
@@ -661,9 +658,29 @@ namespace HogwartsQuiz.Services
             _webSocketService.ErrorOccurred -=
                 OnErrorOccurred;
 
+            _webSocketService.GameFinished -= OnGameFinished;
+
             await _webSocketService.DisposeAsync();
 
             _operationLock.Dispose();
+        }
+        private void OnGameFinished()
+        {
+            RunForCurrentSession(() =>
+            {
+                if (!HasRoom ||
+                    State == GameSessionState.GameFinished)
+                {
+                    return;
+                }
+
+                HasFinalLeaderboard = false;
+
+                FinalLeaderboard =
+                    Array.Empty<LeaderboardEntry>();
+
+                SetState(GameSessionState.GameFinished);
+            });
         }
     }
 }

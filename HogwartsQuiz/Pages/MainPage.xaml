@@ -7,47 +7,49 @@
       Background="Transparent">
 
     <Grid>
-        <StackPanel Width="460"
+        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16">
+            <StackPanel Width="460"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center">
-            
-            <!--Декоративный символ-->
-            <TextBlock Text="✦"
+
+                <!--Декоративный символ-->
+                <TextBlock Text="✦"
                        FontSize="75"
                        Foreground="#FFDB58"
                        HorizontalAlignment="Center"
                        Margin="0,0,0,15"/>
 
-            <!-- Название приложения -->
-            <TextBlock Text="ГАРРИ ПОТТЕР"
+                <!-- Название приложения -->
+                <TextBlock Text="ГАРРИ ПОТТЕР"
                        Style="{StaticResource TitleStyle}"
                        FontSize="48"/>
 
-            <TextBlock Text="Интерактивная викторина"
+                <TextBlock Text="Интерактивная викторина"
                        Style="{StaticResource SubtitleStyle}"
                        FontSize="22"/>
 
-            <TextBlock Text="Панель управления ведущего"
+                <TextBlock Text="Панель управления ведущего"
                        TextAlignment="Center"
                        Foreground="#B5C9ED"
                        Margin="0,0,0,35"/>
 
-            <!-- Создание игровой комнаты -->
-            <Button Content="СОЗДАТЬ КОМНАТУ"
+                <!-- Создание игровой комнаты -->
+                <Button Content="СОЗДАТЬ КОМНАТУ"
                     Style="{StaticResource GoldButton}"
                     Height="60"
                     Click="CreateRoom_Click"/>
 
-            <!-- Выход из приложения -->
-            <Button Content="ВЫХОД"
+                <!-- Выход из приложения -->
+                <Button Content="ВЫХОД"
                     Height="55"
                     Click="Exit_Click"/>
 
-            <TextBlock Text="Добро пожаловать в Хогвартс!"
+                <TextBlock Text="Добро пожаловать в Хогвартс!"
                        TextAlignment="Center"
                        Foreground="#B5C9ED"
                        FontSize="16"
                        Margin="0,30,0,0"/>
-        </StackPanel>
+            </StackPanel>
+        </Viewbox>
     </Grid>
 </Page>

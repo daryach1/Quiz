@@ -92,11 +92,10 @@
 
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly"
+             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12">
 
-        <StackPanel MaxWidth="900"
-                    Margin="30">
+        <StackPanel Width="1000" Margin="12">
 
             <!-- Заголовок -->
 
@@ -160,7 +159,7 @@
             <!-- Итоговая таблица -->
 
             <Border Style="{StaticResource FinalCardStyle}"
-                    Margin="0,0,0,20">
+                    Margin="0,0,0,12">
 
                 <StackPanel>
 
@@ -169,7 +168,7 @@
                                FontSize="24"
                                FontWeight="Bold"
                                TextAlignment="Center"
-                               Margin="0,0,0,20"/>
+                               Margin="0,0,0,12"/>
 
                     <!-- Заголовки столбцов -->
 
@@ -215,49 +214,50 @@
 
                     <!-- Список участников -->
 
-                    <ItemsControl x:Name="LeaderboardItemsControl">
+                    <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="LeaderboardItemsControl">
 
-                        <ItemsControl.ItemTemplate>
+                            <ItemsControl.ItemTemplate>
 
-                            <DataTemplate>
+                                <DataTemplate>
 
-                                <Border Background="#075CA3"
+                                    <Border Background="#075CA3"
                                         CornerRadius="8"
                                         Padding="12"
                                         Margin="0,4">
 
-                                    <Grid>
+                                        <Grid>
 
-                                        <Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions>
 
-                                            <ColumnDefinition Width="70"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="110"/>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="110"/>
 
-                                        </Grid.ColumnDefinitions>
+                                            </Grid.ColumnDefinitions>
 
-                                        <TextBlock Text="{Binding Rank}"
+                                            <TextBlock Text="{Binding Rank}"
                                                    Foreground="{Binding RankColor}"
                                                    FontSize="24"
                                                    FontWeight="Bold"
                                                    VerticalAlignment="Center"/>
 
-                                        <StackPanel Grid.Column="1">
+                                            <StackPanel Grid.Column="1">
 
-                                            <TextBlock Text="{Binding Nickname}"
+                                                <TextBlock Text="{Binding Nickname}"
                                                        Foreground="White"
                                                        FontSize="20"
                                                        FontWeight="SemiBold"
                                                        TextWrapping="Wrap"/>
 
-                                            <TextBlock Text="{Binding HouseDisplayName}"
+                                                <TextBlock Text="{Binding HouseDisplayName}"
                                                        Foreground="#B5C9ED"
                                                        FontSize="16"
                                                        Margin="0,5,0,0"/>
 
-                                        </StackPanel>
+                                            </StackPanel>
 
-                                        <TextBlock Grid.Column="2"
+                                            <TextBlock Grid.Column="2"
                                                    Text="{Binding Score}"
                                                    Foreground="#FFDB58"
                                                    FontSize="24"
@@ -265,15 +265,16 @@
                                                    TextAlignment="Right"
                                                    VerticalAlignment="Center"/>
 
-                                    </Grid>
+                                        </Grid>
 
-                                </Border>
+                                    </Border>
 
-                            </DataTemplate>
+                                </DataTemplate>
 
-                        </ItemsControl.ItemTemplate>
+                            </ItemsControl.ItemTemplate>
 
-                    </ItemsControl>
+                        </ItemsControl>
+                    </ScrollViewer>
 
                 </StackPanel>
 
@@ -286,7 +287,7 @@
                        Foreground="#B5C9ED"
                        FontSize="16"
                        TextAlignment="Center"
-                       Margin="0,0,0,20"/>
+                       Margin="0,0,0,12"/>
 
             <!-- Индикатор загрузки -->
 
@@ -296,7 +297,7 @@
                          Background="#102F70"
                          IsIndeterminate="True"
                          Visibility="Collapsed"
-                         Margin="0,0,0,15"/>
+                         Margin="0,0,0,10"/>
 
             <!-- Панель ошибок -->
 
@@ -307,7 +308,7 @@
                     CornerRadius="8"
                     Padding="15"
                     Visibility="Collapsed"
-                    Margin="0,0,0,15">
+                    Margin="0,0,0,10">
 
                 <TextBlock x:Name="ErrorText"
                            Foreground="#FF9999"
@@ -326,7 +327,7 @@
                     FontSize="16"
                     Visibility="Collapsed"
                     Click="Retry_Click"
-                    Margin="0,0,0,15"/>
+                    Margin="0,0,0,10"/>
 
             <!-- Главное меню -->
 
@@ -347,6 +348,6 @@
 
         </StackPanel>
 
-    </ScrollViewer>
+    </Viewbox>
 
 </Page>

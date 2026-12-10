@@ -133,7 +133,7 @@ namespace HogwartsQuiz.Services
             {
                 CompleteNavigation();
 
-                ReportError(
+                onError?.Invoke(
                     "Переход между страницами отменён.");
             }
 

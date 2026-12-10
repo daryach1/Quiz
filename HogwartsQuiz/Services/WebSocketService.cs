@@ -60,6 +60,8 @@ namespace HogwartsQuiz.Services
         public event Action<string>?
             ErrorOccurred;
 
+        public event Action? GameFinished;
+
         // Максимальный размер одного сообщения
         private const int MaxMessageSize = 1024 * 1024;
 
@@ -77,37 +79,15 @@ namespace HogwartsQuiz.Services
         }
 
         // Проверка адреса WebSocket
-        private static Uri GetServerUri()
+        private static Uri GetServerUri(string pin)
         {
-            string url = ServerConfig.WebSocketUrl;
+            string url =
+                $"ws://185.81.182.35:8000/api/ws/host/{pin}";
 
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                throw new InvalidOperationException(
-                    "Адрес WebSocket-сервера не настроен.");
-            }
-
-            if (!Uri.TryCreate(
-                    url,
-                    UriKind.Absolute,
-                    out Uri? uri))
-            {
-                throw new InvalidOperationException(
-                    "Некорректный адрес WebSocket-сервера.");
-            }
-
-            if (uri.Scheme != "ws" &&
-                uri.Scheme != "wss")
-            {
-                throw new InvalidOperationException(
-                    "Адрес должен использовать WS или WSS.");
-            }
-
-            return uri;
-        }
-
-        // Подключение к серверу
+            return new Uri(url);
+        }        // Подключение к серверу
         public async Task ConnectAsync(
+            string pin,
             CancellationToken cancellationToken = default)
         {
             await _lifecycleLock.WaitAsync(cancellationToken);
@@ -115,7 +95,7 @@ namespace HogwartsQuiz.Services
             try
             {
                 // Проверяем адрес сервера
-                Uri uri = GetServerUri();
+                Uri uri = GetServerUri(pin);
 
                 // Завершаем предыдущее соединение
                 await DisconnectCoreAsync();
@@ -353,6 +333,7 @@ namespace HogwartsQuiz.Services
 
                 // Передаём исходное сообщение
                 MessageReceived?.Invoke(json);
+                Debug.WriteLine("WS получено: " + json);
 
                 switch (eventName)
                 {
@@ -375,7 +356,9 @@ namespace HogwartsQuiz.Services
                             questionMessage.Data);
 
                         break;
-
+                    case "game_finished":
+                        GameFinished?.Invoke();
+                        break;
                     // Результаты завершённого раунда
                     case "round_result":
 
@@ -395,9 +378,13 @@ namespace HogwartsQuiz.Services
                             resultMessage.Data);
 
                         break;
+                    case "error":
 
-                    // Остальные события добавим
-                    // после согласования с backend
+                        ErrorOccurred?.Invoke(
+                            "Ошибка сервера: " +
+                            root.GetRawText());
+
+                        break;
                     default:
 
                         Debug.WriteLine(

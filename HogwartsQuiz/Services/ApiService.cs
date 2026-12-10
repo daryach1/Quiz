@@ -159,12 +159,11 @@ namespace HogwartsQuiz.Services
             }
 
             CreateRoomResponse response =
-                await PostAsync<
-                    CreateRoomRequest,
-                    CreateRoomResponse>(
-                        "api/rooms",
-                        request,
-                        cancellationToken);
+                await SendAsync<CreateRoomResponse>(
+                    HttpMethod.Post,
+                    "api/v1/rooms/",
+                    null,
+                    cancellationToken);
 
             // Проверяем полученный от сервера PIN
             if (!IsValidPin(response.Pin))
@@ -190,13 +189,14 @@ namespace HogwartsQuiz.Services
             }
 
             string endpoint =
-                $"api/rooms/{pin}/leaderboard";
+                $"api/v1/rooms/{pin}/leaderboard";
 
-            // Предварительно ожидаем JSON-массив участников.
-            // Формат необходимо согласовать с backend.
-            return await GetAsync<List<LeaderboardEntry>>(
-                endpoint,
-                cancellationToken);
+            var response =
+                await GetAsync<LeaderboardResponse>(
+                    endpoint,
+                    cancellationToken);
+
+            return response.Leaderboard;
         }
 
         // Проверка формата PIN-кода

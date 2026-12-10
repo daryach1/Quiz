@@ -14,6 +14,7 @@ namespace HogwartsQuiz.Services
         // Получение понятного сообщения об ошибке
         public static string GetMessage(Exception exception)
         {
+            return exception.ToString();
             // Тип ошибки для диагностики разработчиком
             Debug.WriteLine(exception.GetType().FullName);
 

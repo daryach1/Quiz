@@ -615,20 +615,7 @@ namespace HogwartsQuiz.Pages
                     ? "ИТОГОВЫЕ РЕЗУЛЬТАТЫ"
                     : "СЛЕДУЮЩИЙ ВОПРОС";
 
-            NextQuestionButton.IsEnabled =
-             _isPageActive &&
-             hasResults &&
-             !_isNavigating &&
-             !_isNavigationPending &&
-             _session.HasRoom &&
-             _session.State == GameSessionState.RoundFinished &&
-             (
-                 isLastQuestion ||
-                 (
-                     RoundControlApiReady &&
-                     _session.CanSendCommands
-                 )
-             );
+            NextQuestionButton.IsEnabled = false;
 
             if (!hasResults)
             {
@@ -646,7 +633,7 @@ namespace HogwartsQuiz.Pages
             if (isLastQuestion && _session.State == GameSessionState.RoundFinished)
             {
                 StatusText.Text =
-                    "Можно запросить итоговые результаты.";
+                    "Ожидание завершения викторины...";
 
                 return;
             }
@@ -672,7 +659,7 @@ namespace HogwartsQuiz.Pages
             if (!RoundControlApiReady)
             {
                 StatusText.Text =
-                    "Ожидание следующего события сервера.";
+                    "Ожидание следующего вопроса от сервера...";
             }
         }
 

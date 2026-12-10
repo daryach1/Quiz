@@ -26,10 +26,10 @@
 
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly"
+             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12">
 
-        <Grid Margin="30">
+        <Grid Margin="12">
 
             <StackPanel Width="460"
                         HorizontalAlignment="Center"
@@ -66,20 +66,11 @@
                         <ComboBox x:Name="QuestionCountComboBox"
                                   Height="45"
                                   FontSize="18"
-                                  SelectedIndex="1"
+                                  SelectedIndex="0"
                                   Margin="0,0,0,25">
 
                             <ComboBoxItem Content="5 вопросов"
                                           Tag="5"/>
-
-                            <ComboBoxItem Content="10 вопросов"
-                                          Tag="10"/>
-
-                            <ComboBoxItem Content="15 вопросов"
-                                          Tag="15"/>
-
-                            <ComboBoxItem Content="20 вопросов"
-                                          Tag="20"/>
 
                         </ComboBox>
 
@@ -91,23 +82,11 @@
                         <ComboBox x:Name="TimeLimitComboBox"
                                   Height="45"
                                   FontSize="18"
-                                  SelectedIndex="2"
+                                  SelectedIndex="0"
                                   Margin="0,0,0,25">
-
-                            <ComboBoxItem Content="10 секунд"
-                                          Tag="10"/>
-
-                            <ComboBoxItem Content="15 секунд"
-                                          Tag="15"/>
 
                             <ComboBoxItem Content="20 секунд"
                                           Tag="20"/>
-
-                            <ComboBoxItem Content="30 секунд"
-                                          Tag="30"/>
-
-                            <ComboBoxItem Content="60 секунд"
-                                          Tag="60"/>
 
                         </ComboBox>
 
@@ -115,7 +94,7 @@
 
                         <StackPanel x:Name="LoadingPanel"
                                     Visibility="Collapsed"
-                                    Margin="0,0,0,20">
+                                    Margin="0,0,0,12">
 
                             <ProgressBar Height="5"
                                          IsIndeterminate="True"
@@ -139,7 +118,7 @@
                                 BorderThickness="1"
                                 CornerRadius="8"
                                 Padding="12"
-                                Margin="0,0,0,20"
+                                Margin="0,0,0,12"
                                 Visibility="Collapsed">
 
                             <TextBlock x:Name="ErrorText"
@@ -185,6 +164,6 @@
 
         </Grid>
 
-    </ScrollViewer>
+    </Viewbox>
 
 </Page>
