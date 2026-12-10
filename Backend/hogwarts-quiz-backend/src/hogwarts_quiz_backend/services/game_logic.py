@@ -1,4 +1,3 @@
-# src/hogwarts_quiz_backend/services/game_logic.py
 import asyncio
 import time
 from typing import Dict, List, Optional
@@ -23,6 +22,7 @@ class GameState:
         self.round_started_at: float = 0.0
         self.answers: Dict[int, dict] = {}  # {player_id: {...}}
         self.timer_task: Optional[asyncio.Task] = None
+        self.round_ending: bool = False
 
     @property
     def current_question(self) -> Optional[models.Question]:
@@ -61,7 +61,12 @@ async def start_game(pin: str):
         p_result = await db.execute(
             select(func.count(models.Player.id)).where(models.Player.room_id == room.id)
         )
-        total_players = p_result.scalar() or 1
+        total_players = p_result.scalar() or 0
+        if total_players < 1:
+            await manager.broadcast_to_room(
+                pin, {"event": "error", "data": {"code": "NO_PLAYERS"}}
+            )
+            return
 
         room.status = models.RoomStatus.IN_PROGRESS
         await db.commit()
@@ -81,6 +86,7 @@ async def _next_round(pin: str):
         return
 
     game.answers.clear()
+    game.round_ending = False
     game.round_started_at = time.monotonic()
 
     msg = {
@@ -101,6 +107,9 @@ async def _next_round(pin: str):
 
 async def _round_timer(pin: str, seconds: int):
     await asyncio.sleep(seconds)
+    game = active_games.get(pin)
+    if game:
+        game.timer_task = None
     await _end_round(pin)
 
 
@@ -139,10 +148,12 @@ async def submit_answer(pin: str, player_id: int, question_id: int, selected_opt
 
 async def _end_round(pin: str):
     game = active_games.get(pin)
-    if not game:
+    if not game or game.round_ending:
         return
+    game.round_ending = True
 
-    if game.timer_task and not game.timer_task.done():
+    current = asyncio.current_task()
+    if game.timer_task and game.timer_task is not current and not game.timer_task.done():
         game.timer_task.cancel()
 
     question = game.current_question

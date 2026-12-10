@@ -30,7 +30,7 @@ async def ws_host(websocket: WebSocket, pin: str):
             if data.get("event") == "start_game":
                 await game_logic.start_game(pin)
     except WebSocketDisconnect:
-        manager.disconnect(pin)
+        await manager.disconnect(pin)
 
 
 @router.websocket("/player/{pin}/{player_id}")
@@ -55,4 +55,4 @@ async def ws_player(websocket: WebSocket, pin: str, player_id: int):
                     selected_option_id=payload.get("selected_option_id"),
                 )
     except WebSocketDisconnect:
-        manager.disconnect(pin, player_id)
+        await manager.disconnect(pin, player_id)

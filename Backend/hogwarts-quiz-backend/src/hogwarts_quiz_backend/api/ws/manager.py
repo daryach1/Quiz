@@ -19,14 +19,22 @@ class ConnectionManager:
         await websocket.accept()
         self._ensure_room(pin)                       # ← создаём комнату, если её нет
         self.active_rooms[pin]["players"][player_id] = websocket
+        await self._broadcast_player_count(pin)
 
-    def disconnect(self, pin: str, player_id: Optional[int] = None):
+    async def disconnect(self, pin: str, player_id: Optional[int] = None):
         if pin not in self.active_rooms:
             return
         if player_id is not None:
             self.active_rooms[pin]["players"].pop(player_id, None)
+            await self._broadcast_player_count(pin)
         else:
             self.active_rooms[pin]["host"] = None
+
+    async def _broadcast_player_count(self, pin: str):
+        await self.broadcast_to_room(
+            pin,
+            {"event": "player_count", "data": {"count": self.player_count(pin)}},
+        )
 
     async def send_personal(self, pin: str, player_id: int, message: dict):
         """Отправить сообщение конкретному игроку (для ошибок 429/410)."""
