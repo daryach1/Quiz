@@ -61,7 +61,12 @@ async def start_game(pin: str):
         p_result = await db.execute(
             select(func.count(models.Player.id)).where(models.Player.room_id == room.id)
         )
-        total_players = p_result.scalar() or 1
+        total_players = p_result.scalar() or 0
+        if total_players < 1:
+            await manager.broadcast_to_room(
+                pin, {"event": "error", "data": {"code": "NO_PLAYERS"}}
+            )
+            return
 
         room.status = models.RoomStatus.IN_PROGRESS
         await db.commit()
