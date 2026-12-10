@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="HogwartsQuiz.Tests/HogwartsQuiz.Tests.csproj" Id="41206665-01dc-48e7-8336-e25c93178dfe" />
   <Project Path="HogwartsQuiz/HogwartsQuiz.csproj" />
 </Solution>
