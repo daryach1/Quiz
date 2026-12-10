@@ -33,6 +33,8 @@ namespace HogwartsQuiz.Pages
         // Отмена операций при уходе со страницы
         private CancellationTokenSource? _pageCts;
 
+        private int _playersRequestVersion;
+
         // Основной конструктор
         public LobbyPage()
         {
@@ -75,6 +77,8 @@ namespace HogwartsQuiz.Pages
 
             // Подписываемся на события сервиса
             SubscribeToEvents();
+
+            OnPlayerCountChanged(_session.PlayerCount);
 
             // Загружаем данные комнаты
             LoadRoomInformation();
@@ -138,6 +142,8 @@ namespace HogwartsQuiz.Pages
 
             _session.ErrorOccurred +=
                 OnErrorOccurred;
+            _session.PlayerCountChanged +=
+                OnPlayerCountChanged;
         }
 
         // Отписка от событий
@@ -154,6 +160,8 @@ namespace HogwartsQuiz.Pages
 
             _session.ErrorOccurred -=
                 OnErrorOccurred;
+            _session.PlayerCountChanged -=
+                OnPlayerCountChanged;
         }
 
         // Отображение информации о комнате
@@ -287,6 +295,10 @@ namespace HogwartsQuiz.Pages
             object sender,
             RoutedEventArgs e)
         {
+            if (_session.PlayerCount == 0)
+            {
+                return;
+            }
             if (!_isPageActive ||
                  _isBusy ||
                  _isNavigating ||
@@ -596,7 +608,7 @@ namespace HogwartsQuiz.Pages
             PlayersListBox.ItemsSource = players;
 
             PlayerCountText.Text =
-                players.Count.ToString();
+                _session.PlayerCount.ToString();
 
             PlayersListBox.Visibility =
                 players.Count > 0
@@ -609,7 +621,11 @@ namespace HogwartsQuiz.Pages
                     : Visibility.Collapsed;
 
             EmptyPlayersText.Text =
-                "Ожидание подключения игроков...";
+                _session.PlayerCount == 0
+                    ? "Ожидание подключения игроков..."
+                    : "Ожидание данных участников...";
+
+            UpdateButtons();
         }
 
         // Управление состоянием загрузки
@@ -642,7 +658,9 @@ namespace HogwartsQuiz.Pages
                 !_isNavigating &&
                 !_isLeaving &&
                 _session.CanSendCommands &&
-                _session.State == GameSessionState.WaitingForPlayers;
+                _session.PlayerCount > 0 &&
+                _session.State ==
+                    GameSessionState.WaitingForPlayers;
 
             StartGameButton.Content =
                 isWaitingForQuestion
@@ -790,6 +808,67 @@ namespace HogwartsQuiz.Pages
                 _isLeaving = false;
 
                 SetBusy(false);
+            }
+        }
+        private async void OnPlayerCountChanged(int count)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                _ = Dispatcher.InvokeAsync(
+                    () => OnPlayerCountChanged(count));
+
+                return;
+            }
+
+            if (!_isPageActive || _isLeaving ||
+                _pageCts == null)
+            {
+                return;
+            }
+
+            int version = ++_playersRequestVersion;
+
+            var token = _pageCts.Token;
+
+            PlayerCountText.Text = count.ToString();
+
+            UpdateButtons();
+
+            if (count == 0)
+            {
+                SetPlayers(new List<Player>());
+                return;
+            }
+
+            try
+            {
+                var players =
+                    await _session.GetPlayersAsync(token);
+
+                if (!_isPageActive ||
+                    _isLeaving ||
+                    token.IsCancellationRequested ||
+                    version != _playersRequestVersion)
+                {
+                    return;
+                }
+
+                SetPlayers(players);
+            }
+            catch (OperationCanceledException)
+                when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (_isPageActive &&
+                    !_isLeaving &&
+                    !token.IsCancellationRequested &&
+                    version == _playersRequestVersion)
+                {
+                    ShowError(
+                        ErrorMessageService.GetMessage(ex));
+                }
             }
         }
 

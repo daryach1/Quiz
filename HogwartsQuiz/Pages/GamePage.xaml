@@ -224,7 +224,8 @@
             <!-- Статистика ответов -->
 
             <Border Style="{StaticResource GameCardStyle}"
-                    Margin="0,0,0,8">
+                    Margin="0,0,0,8"
+                    Visibility="Collapsed">
 
                 <Grid>
 

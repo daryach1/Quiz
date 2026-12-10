@@ -265,7 +265,7 @@
                                VerticalAlignment="Center"/>
 
                                         <TextBlock Grid.Column="1"
-                               Text="{Binding House}"
+                               Text="{Binding HouseName}"
                                Foreground="#FFDB58"
                                FontSize="14"
                                VerticalAlignment="Center"/>

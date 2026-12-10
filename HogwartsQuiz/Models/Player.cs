@@ -10,28 +10,14 @@ namespace HogwartsQuiz.Models
         public string House { get; set; } = string.Empty;
 
         // Название факультета для отображения в интерфейсе
-        public string HouseName
-        {
-            get
+        public string HouseName =>
+            House?.ToLowerInvariant() switch
             {
-                switch (House)
-                {
-                    case "Gryffindor":
-                        return "Гриффиндор";
-
-                    case "Slytherin":
-                        return "Слизерин";
-
-                    case "Ravenclaw":
-                        return "Когтевран";
-
-                    case "Hufflepuff":
-                        return "Пуффендуй";
-
-                    default:
-                        return House;
-                }
-            }
-        }
+                "gryffindor" => "Гриффиндор",
+                "slytherin" => "Слизерин",
+                "ravenclaw" => "Когтевран",
+                "hufflepuff" => "Пуффендуй",
+                _ => House ?? "—"
+            };
     }
 }

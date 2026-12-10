@@ -266,7 +266,8 @@
                     Height="55"
                     FontSize="18"
                     IsEnabled="False"
-                    Click="NextQuestion_Click"/>
+                    Click="NextQuestion_Click"
+                    Visibility="Collapsed"/>
 
             <!-- Состояние игры -->
 

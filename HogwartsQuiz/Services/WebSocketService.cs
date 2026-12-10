@@ -62,6 +62,8 @@ namespace HogwartsQuiz.Services
 
         public event Action? GameFinished;
 
+        public event Action<int>? PlayerCountChanged;
+
         // Максимальный размер одного сообщения
         private const int MaxMessageSize = 1024 * 1024;
 
@@ -383,6 +385,16 @@ namespace HogwartsQuiz.Services
                         ErrorOccurred?.Invoke(
                             "Ошибка сервера: " +
                             root.GetRawText());
+
+                        break;
+                    case "player_count":
+
+                        int count = root
+                            .GetProperty("data")
+                            .GetProperty("count")
+                            .GetInt32();
+
+                        PlayerCountChanged?.Invoke(count);
 
                         break;
                     default:

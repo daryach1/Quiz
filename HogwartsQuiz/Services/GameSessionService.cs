@@ -31,7 +31,7 @@ namespace HogwartsQuiz.Services
         // PIN-код текущей комнаты
         public string RoomPin { get; private set; }
             = string.Empty;
-
+       
         // Настройки игровой комнаты
         public CreateRoomRequest? RoomSettings
         {
@@ -134,7 +134,9 @@ namespace HogwartsQuiz.Services
 
         public event Action?
             SessionReset;
+        public int PlayerCount { get; private set; } = 0;
 
+        public event Action<int>? PlayerCountChanged;
         // Конструктор
         public GameSessionService()
         {
@@ -159,6 +161,8 @@ namespace HogwartsQuiz.Services
 
             _webSocketService.ErrorOccurred +=
                 OnErrorOccurred;
+            _webSocketService.PlayerCountChanged +=
+                OnPlayerCountChanged;
         }
 
         // Выполнение действия в потоке интерфейса
@@ -380,7 +384,11 @@ namespace HogwartsQuiz.Services
                         "Соединение с сервером недоступно " +
                         "или требует синхронизации.");
                 }
-
+                if (PlayerCount == 0)
+                {
+                    throw new InvalidOperationException(
+                        "Для начала игры необходим хотя бы один участник.");
+                }
                 SetState(GameSessionState.StartingGame);
 
                 try
@@ -583,6 +591,12 @@ namespace HogwartsQuiz.Services
                 }
 
                 ConnectionStatus = state;
+                if (state != ConnectionState.Connected)
+                {
+                    PlayerCount = 0;
+
+                    PlayerCountChanged?.Invoke(PlayerCount);
+                }
 
                 ConnectionStateChanged?.Invoke(state);
             });
@@ -593,6 +607,20 @@ namespace HogwartsQuiz.Services
         {
             RunForCurrentSession(() =>
             {
+                if (State == GameSessionState.StartingGame &&
+                    message.Contains("NO_PLAYERS"))
+                {
+                    PlayerCount = 0;
+
+                    SetState(GameSessionState.WaitingForPlayers);
+
+                    PlayerCountChanged?.Invoke(PlayerCount);
+
+                    ErrorOccurred?.Invoke(
+                        "Для начала игры необходим хотя бы один участник.");
+
+                    return;
+                }
                 ErrorOccurred?.Invoke(message);
             });
         }
@@ -619,6 +647,8 @@ namespace HogwartsQuiz.Services
                 QuestionReceivedAt = null;
 
                 CurrentRoundResult = null;
+
+                PlayerCount = 0;
 
                 FinalLeaderboard =
                     Array.Empty<LeaderboardEntry>();
@@ -660,6 +690,8 @@ namespace HogwartsQuiz.Services
 
             _webSocketService.GameFinished -= OnGameFinished;
 
+            _webSocketService.PlayerCountChanged -=
+                OnPlayerCountChanged;
             await _webSocketService.DisposeAsync();
 
             _operationLock.Dispose();
@@ -681,6 +713,46 @@ namespace HogwartsQuiz.Services
 
                 SetState(GameSessionState.GameFinished);
             });
+        }
+        private void OnPlayerCountChanged(int count)
+        {
+            RunForCurrentSession(() =>
+            {
+                if (!HasRoom)
+                {
+                    return;
+                }
+
+                PlayerCount = Math.Max(0, count);
+
+                PlayerCountChanged?.Invoke(PlayerCount);
+            });
+        }
+        public async Task<List<Player>> GetPlayersAsync(
+                CancellationToken cancellationToken = default)
+        {
+            if (!HasRoom)
+            {
+                return new List<Player>();
+            }
+
+            var leaderboard =
+                await _apiService.GetLeaderboardAsync(
+                    RoomPin,
+                    cancellationToken);
+
+            var players = new List<Player>();
+
+            foreach (var entry in leaderboard)
+            {
+                players.Add(new Player
+                {
+                    Nickname = entry.Nickname,
+                    House = entry.House
+                });
+            }
+
+            return players;
         }
     }
 }

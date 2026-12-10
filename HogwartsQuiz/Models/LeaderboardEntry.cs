@@ -1,26 +1,25 @@
-﻿
-using System.Text.Json.Serialization;
+﻿using System.Runtime.Serialization;
 
 namespace HogwartsQuiz.Models
 {
+    [DataContract]
     public class LeaderboardEntry
     {
-        [JsonPropertyName("rank")]
+        [DataMember(Name = "rank")]
         public int Rank { get; set; }
 
-        [JsonPropertyName("nickname")]
+        [DataMember(Name = "nickname")]
         public string Nickname { get; set; }
             = string.Empty;
 
-        [JsonPropertyName("house")]
+        [DataMember(Name = "house")]
         public string House { get; set; }
             = string.Empty;
 
-        [JsonPropertyName("score")]
+        [DataMember(Name = "score")]
         public int Score { get; set; }
 
         // Название факультета для интерфейса
-        [JsonIgnore]
         public string HouseDisplayName =>
             House?.ToLowerInvariant() switch
             {
@@ -32,7 +31,6 @@ namespace HogwartsQuiz.Models
             };
 
         // Цвет призового места
-        [JsonIgnore]
         public string RankColor => Rank switch
         {
             1 => "#FFDB58",
